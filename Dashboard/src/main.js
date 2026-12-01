@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSimulation } from './simulation.js';
 import { createLayoutEditor } from './layout-editor.js';
 import { DEFAULT_LAYOUT, GRID, STATION_ORDER, buildProcess, cellToWorld, normalizeLayout, pointAt } from './topology.js';
+import { CELL_STATIONS, armTarget, assignCube, buildCellProcess, cellMessage, cubePose, CELL } from './cell.js';
+import { buildCellScene } from './cell-scene.js';
 
 // Catálogo de tipos de estación. `duration` es el tiempo (en segundos) que cada una procesa un cubo.
 const CATALOG = {
@@ -37,6 +39,11 @@ let stations = []; // estaciones activas, en el orden del flujo
 let process = null; // ruta y grafo calculados por topology.js
 let sim = null;
 let currentLayout = DEFAULT_LAYOUT;
+let mode = 'modular'; // 'modular' (matriz editable) o 'celda' (celda de clasificación)
+let cellScene = null; // { views, arm } mientras el modo celda está dibujado
+const placed = []; // cubos ya dejados en una zona, que se retiran al cabo de unos segundos
+const zoneCounts = { A: 0, B: 0 };
+const armPose = { x: CELL.arm.home.x, z: CELL.arm.home.z, y: 1.7 };
 
 const BELT_WIDTH = 1.28;
 const VIEW_DIRECTION = new THREE.Vector3(11, 11, 13.8).normalize();
@@ -69,6 +76,7 @@ function addStationRows() {
       <span class="state-tag ${statusClass[station.status]}">${station.status}</span>
     </div>`).join('');
   document.querySelectorAll('.station-total').forEach((el) => { el.textContent = `${String(stations.length).padStart(2, '0')} total`; });
+  document.querySelector('#scene-legend').innerHTML = `<span class="legend-title">Colores en la vista 3D</span>${stations.map((station) => `<span><i class="legend-square" style="background:${hexString(station.color)}"></i>${station.label}</span>`).join('')}<span class="legend-cube"><i></i> Cubo de producto</span>`;
 }
 
 function renderGraph() {
@@ -101,13 +109,14 @@ let lastCounters = '';
 let lastDetail = '';
 function updateCounters() {
   const active = stations.filter((station) => station.status !== 'STOP').length;
-  const key = `${active}|${stations.length}|${sim.products.length}|${sim.completed}`;
+  const key = `${active}|${stations.length}|${sim.products.length}|${sim.completed}|${mode}`;
   if (key !== lastCounters) {
     lastCounters = key;
     counters.active.textContent = active;
     document.querySelector('#station-max').textContent = `/ ${stations.length}`;
     counters.cubes.textContent = sim.products.length;
     counters.production.textContent = sim.completed;
+    document.querySelector('#production-foot').textContent = mode === 'celda' ? `Zona A: ${zoneCounts.A} · Zona B: ${zoneCounts.B}` : 'Salieron por Output desde el inicio';
   }
   let detail = running ? 'Ciclo de producción activo' : 'Lista para iniciar';
   const warn = stations.find((station) => station.status === 'WARN');
@@ -127,9 +136,20 @@ function applyIdleStatuses() {
 }
 
 function handleSimulationEvent(event) {
-  if (event.type === 'spawn') createProduct(event.product);
-  if (event.type === 'complete') removeProductView(event.product.id);
-  addEvent(event.message, event.tone);
+  const cell = mode === 'celda';
+  if (event.type === 'spawn') {
+    if (cell) assignCube(event.product); // color del cubo y su zona de destino
+    createProduct(event.product);
+  }
+  if (event.type === 'complete') {
+    if (cell) {
+      zoneCounts[event.product.zone] += 1;
+      placed.push({ id: event.product.id, until: clock.elapsedTime + 3 }); // el cubo queda unos segundos en su zona
+    } else {
+      removeProductView(event.product.id);
+    }
+  }
+  addEvent(cell ? cellMessage(event) : event.message, event.tone);
 }
 
 /* ---------- Disposición (topología) ---------- */
@@ -163,21 +183,34 @@ function applyTopology(rawLayout, { silent = false } = {}) {
     console.warn('Disposición no válida:', result.issues);
     return { ok: false, issues: result.issues };
   }
-  setRunning(false, { silent: true });
   currentLayout = result.layout;
-  process = buildProcess(currentLayout);
-  stations = process.order.map((place) => ({ ...CATALOG[place.type], status: 'STOP', place }));
+  const nextProcess = buildProcess(currentLayout);
+  installProcess(nextProcess, nextProcess.order.map((place) => ({ ...CATALOG[place.type], status: 'STOP', place })), { spawnEvery: 4 });
+  renderGraph();
+  editor.setLayout(currentLayout);
+  saveLayout(currentLayout);
+  if (!silent) addEvent(`Disposición actualizada: ${stations.length} estaciones`, 'ok');
+  return { ok: true, issues: result.issues };
+}
+
+// Instala un proceso (ruta + estaciones) nuevo: reinicia la simulación y reconstruye la escena y el panel.
+function installProcess(nextProcess, nextStations, { spawnEvery }) {
+  setRunning(false, { silent: true });
+  process = nextProcess;
+  stations = nextStations;
   sim = createSimulation({
     stations,
     xs: process.stationS,
     entryX: process.entryS,
     exitX: process.exitS,
     speed: 2.2,
-    spawnEvery: 4,
+    spawnEvery,
     warnAfter: 1,
     onEvent: handleSimulationEvent,
   });
   clearProductViews();
+  zoneCounts.A = 0;
+  zoneCounts.B = 0;
   lastCounters = '';
   lastDetail = '';
   if (scene) {
@@ -186,12 +219,57 @@ function applyTopology(rawLayout, { silent = false } = {}) {
   }
   addStationRows();
   applyIdleStatuses();
-  renderGraph();
-  editor.setLayout(currentLayout);
   updateCounters();
-  saveLayout(currentLayout);
-  if (!silent) addEvent(`Disposición actualizada: ${stations.length} estaciones`, 'ok');
-  return { ok: true, issues: result.issues };
+}
+
+/* ---------- Modo: planta modular o celda de clasificación ---------- */
+
+const MODE_KEY = 'planta-lab:modo:v1';
+const MODE_TEXT = {
+  modular: {
+    eyebrow: 'Vista 3D · el flujo sigue la disposición de la matriz',
+    title: 'Distribución de planta',
+    subheading: 'Cinco estaciones en serie. Los cubos entran por Feeder y salen por Output.',
+  },
+  celda: {
+    eyebrow: 'Vista 3D · layout físico de la primera implementación',
+    title: 'Celda de clasificación',
+    subheading: 'Magazín, Cinta 1 con sensores, cámara y RFID, brazo pick-and-place y Cinta 2 con Zona A y Zona B.',
+  },
+};
+
+function applyMode(next, { silent = false } = {}) {
+  mode = next;
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    // sin almacenamiento: el modo simplemente no se recuerda
+  }
+  const text = MODE_TEXT[mode];
+  document.querySelector('#line-eyebrow').textContent = text.eyebrow;
+  document.querySelector('#line-title').textContent = text.title;
+  document.querySelector('#page-subheading').textContent = text.subheading;
+  document.querySelector('.config-panel').hidden = mode === 'celda'; // la matriz editable solo aplica al modo modular
+  document.querySelectorAll('.mode-switch button').forEach((button) => {
+    const active = button.dataset.mode === mode;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', active);
+  });
+  if (mode === 'celda') {
+    const cellProcess = buildCellProcess();
+    installProcess(cellProcess, cellProcess.order.map((place) => ({ ...CELL_STATIONS.find((station) => station.id === place.type), status: 'STOP', place })), { spawnEvery: 4.7 });
+    if (!silent) addEvent('Modo celda de clasificación', 'ok');
+  } else {
+    applyTopology(currentLayout, { silent });
+  }
+}
+
+function loadMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'celda' ? 'celda' : 'modular';
+  } catch {
+    return 'modular';
+  }
 }
 
 /* ---------- Escena 3D ---------- */
@@ -289,12 +367,12 @@ function createStation(station, index, group) {
 }
 
 // Cinta transportadora: un tramo por segmento de la ruta, con rodillos que giran.
-function buildBelt(group) {
+function buildBelt(group, segments = process.segments) {
   const rollerMaterial = makeMaterial(0x7d8b87, 0.4, { flatShading: true });
   const beltMaterial = makeMaterial(0x232b29);
   const railMaterial = makeMaterial(0x4d5b57);
-  const last = process.segments.length - 1;
-  process.segments.forEach((seg, k) => {
+  const last = segments.length - 1;
+  segments.forEach((seg, k) => {
     const extendStart = k === 0 ? 0.15 : seg.cornerStart ? BELT_WIDTH / 2 : 0;
     const extendEnd = k === last ? 0.15 : seg.cornerEnd ? BELT_WIDTH / 2 : 0;
     const length = seg.len + extendStart + extendEnd;
@@ -326,8 +404,15 @@ function rebuildLine() {
   }
   stationViews.clear();
   rollers.length = 0;
+  cellScene = null;
   lineGroup = new THREE.Group();
   scene.add(lineGroup);
+
+  if (mode === 'celda') {
+    cellScene = buildCellScene({ group: lineGroup, box, makeMaterial, makeLabel, buildBelt, process });
+    cellScene.views.forEach((view, id) => stationViews.set(id, view));
+    return;
+  }
 
   buildBelt(lineGroup);
 
@@ -466,9 +551,12 @@ const cubeEdges = new THREE.EdgesGeometry(cubeGeometry);
 const BASE_EMISSIVE = new THREE.Color(0x26394b);
 
 function createProduct(product) {
-  const material = new THREE.MeshStandardMaterial({ color: RAW_COLOR.clone(), roughness: 0.35, metalness: 0.08, emissive: BASE_EMISSIVE.clone(), emissiveIntensity: 0.15, transparent: true });
+  const cell = mode === 'celda';
+  // en la celda el cubo trae su propio color (azul, rojo o verde); en el modo modular parte blanco azulado
+  const color = cell ? new THREE.Color(product.kind.color) : RAW_COLOR.clone();
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.08, emissive: BASE_EMISSIVE.clone(), emissiveIntensity: 0.15, transparent: true });
   const cube = new THREE.Mesh(cubeGeometry, material);
-  const { x, z } = pointAt(process, product.x);
+  const { x, z } = cell ? cubePose(product) : pointAt(process, product.x);
   cube.position.set(x, 0.51, z);
   cube.castShadow = true;
   cube.receiveShadow = true;
@@ -489,6 +577,7 @@ function removeProductView(id) {
 
 function clearProductViews() {
   for (const id of [...productViews.keys()]) removeProductView(id);
+  placed.length = 0;
 }
 
 // `product.x` es la distancia recorrida sobre la ruta; pointAt la convierte en posición 3D.
@@ -500,21 +589,26 @@ function updateProducts(delta, time) {
     const view = productViews.get(product.id);
     if (!view) continue;
     const { mesh, material, edgeMaterial } = view;
-    const { x, z } = pointAt(process, product.x);
-    mesh.position.x = x;
-    mesh.position.z = z;
-    const done = product.stage > 0 ? stations[product.stage - 1].id : null;
-    if (COLOR_AFTER[done]) view.target = COLOR_AFTER[done];
-    material.color.lerp(view.target, Math.min(1, delta * 6));
-    if (product.phase === 'processing') {
+    if (mode === 'celda') {
+      const pose = cubePose(product);
+      mesh.position.set(pose.x, pose.y, pose.z);
+    } else {
+      const { x, z } = pointAt(process, product.x);
+      mesh.position.x = x;
+      mesh.position.z = z;
+      const done = product.stage > 0 ? stations[product.stage - 1].id : null;
+      if (COLOR_AFTER[done]) view.target = COLOR_AFTER[done];
+      material.color.lerp(view.target, Math.min(1, delta * 6));
+    }
+    if (product.phase === 'processing' && mode !== 'celda') { // en la celda el cubo conserva su color de identificación
       material.emissive.setHex(stations[product.station].color);
       material.emissiveIntensity = 0.25 + pulse * 0.3;
     } else {
       material.emissive.copy(BASE_EMISSIVE);
       material.emissiveIntensity = 0.15;
     }
-    // al salir, el cubo se desvanece dentro del contenedor
-    const fade = product.phase === 'exiting' ? THREE.MathUtils.clamp((process.exitS - product.x) / (process.exitS - lastStation) + 0.1, 0, 1) : 1;
+    // al salir, el cubo se desvanece dentro del contenedor (en la celda queda en su zona)
+    const fade = mode !== 'celda' && product.phase === 'exiting' ?THREE.MathUtils.clamp((process.exitS - product.x) / (process.exitS - lastStation) + 0.1, 0, 1) : 1;
     material.opacity = fade;
     edgeMaterial.opacity = 0.58 * fade;
     mesh.scale.setScalar(0.6 + 0.4 * fade);
@@ -554,9 +648,21 @@ function animateStations(delta, time) {
       view.scanner.visible = working;
       if (working) view.scanner.position.z = Math.sin(progress * Math.PI * 4) * 0.3;
     }
+    if (view.beam) view.beam.visible = Boolean(working);
   });
 
   if (running) for (const roller of rollers) roller.rotateY(-delta * 10);
+  if (cellScene) animateArm(delta);
+}
+
+// El brazo sigue la punta que calcula cell.js; mientras lleva el cubo la sigue sin retraso, y en el resto se suaviza.
+function animateArm(delta) {
+  const target = armTarget(sim.productAt(stations.length - 1));
+  const follow = target.exact ? 1 : 1 - Math.exp(-8 * delta);
+  armPose.x += (target.x - armPose.x) * follow;
+  armPose.z += (target.z - armPose.z) * follow;
+  armPose.y += (target.y - armPose.y) * follow;
+  cellScene.arm.update({ x: armPose.x, z: armPose.z, y: armPose.y, closed: target.closed });
 }
 
 function animate() {
@@ -569,6 +675,9 @@ function animate() {
     syncStationStatuses();
   }
   animateStations(delta, time);
+  for (let i = placed.length - 1; i >= 0; i -= 1) {
+    if (time >= placed[i].until) removeProductView(placed.splice(i, 1)[0].id);
+  }
   updateCounters();
   renderer.render(scene, camera);
 }
@@ -594,6 +703,9 @@ function resetSimulation() {
   setRunning(false, { silent: true });
   sim.reset();
   clearProductViews();
+  zoneCounts.A = 0;
+  zoneCounts.B = 0;
+  lastCounters = '';
   eventList.innerHTML = '';
   addEvent('Simulación reiniciada');
   updateCounters();
@@ -613,7 +725,13 @@ const editor = createLayoutEditor({
   onChange: (layout) => applyTopology(layout),
 });
 
-applyTopology(loadLayout(), { silent: true });
+currentLayout = loadLayout();
+applyMode(loadMode(), { silent: true });
+document.querySelectorAll('.mode-switch button').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (button.dataset.mode !== mode) applyMode(button.dataset.mode);
+  });
+});
 setClock();
 window.setInterval(setClock, 1000);
 runButton.addEventListener('click', () => setRunning(!running));
@@ -624,7 +742,10 @@ document.querySelector('#home-camera').addEventListener('click', frameCamera);
 // Punto de entrada para integraciones futuras (detección por cámara, MQTT):
 //   plantTwin.applyTopology([{ type: 'FEEDER', row: 2, col: 1, rotation: 0 }, ...])
 window.plantTwin = {
-  applyTopology: (layout) => applyTopology(layout),
+  applyTopology: (layout) => {
+    if (mode !== 'modular') applyMode('modular', { silent: true });
+    return applyTopology(layout);
+  },
   getTopology: () => JSON.parse(JSON.stringify(currentLayout)),
   stationOrder: STATION_ORDER,
 };

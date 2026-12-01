@@ -40,7 +40,7 @@
         <div>
           <p class="eyebrow">Supervisión · Línea 01</p>
           <h1>Panel de línea</h1>
-          <p class="subheading">Cinco estaciones en serie. Los cubos entran por Feeder y salen por Output.</p>
+          <p class="subheading" id="page-subheading">Cinco estaciones en serie. Los cubos entran por Feeder y salen por Output.</p>
         </div>
         <div class="heading-actions">
           <span class="control-label">Control</span>
@@ -52,10 +52,14 @@
       <section class="panel line-panel">
         <div class="panel-heading">
           <div>
-            <p class="eyebrow">Vista 3D · el flujo sigue la disposición de la matriz</p>
-            <h2>Distribución de planta</h2>
+            <p class="eyebrow" id="line-eyebrow">Vista 3D · el flujo sigue la disposición de la matriz</p>
+            <h2 id="line-title">Distribución de planta</h2>
           </div>
           <div class="view-controls">
+            <div class="mode-switch" role="group" aria-label="Modo de planta">
+              <button type="button" data-mode="modular" class="is-active" aria-pressed="true">Planta modular</button>
+              <button type="button" data-mode="celda" aria-pressed="false">Celda de clasificación</button>
+            </div>
             <ul class="state-legend" aria-label="Leyenda de estados">
               <li><i class="shape shape-wait"></i>Espera</li>
               <li><i class="shape shape-run"></i>Procesando</li>
@@ -82,15 +86,7 @@
         </div>
         <div class="station-list" id="station-list"></div>
 
-        <div class="scene-legend">
-          <span class="legend-title">Colores en la vista 3D</span>
-          <span><i class="legend-square legend-feeder"></i>Feeder</span>
-          <span><i class="legend-square legend-conveyor"></i>Conveyor</span>
-          <span><i class="legend-square legend-process"></i>Process</span>
-          <span><i class="legend-square legend-quality"></i>Quality</span>
-          <span><i class="legend-square legend-output"></i>Output</span>
-          <span class="legend-cube"><i></i> Cubo de producto</span>
-        </div>
+        <div class="scene-legend" id="scene-legend"></div>
       </section>
 
       <section class="panel config-panel">
@@ -133,7 +129,7 @@
           <article class="metric-card metric-hero">
             <span class="metric-label">Cubos terminados</span>
             <div class="metric-value"><strong id="production-count">0</strong></div>
-            <div class="metric-foot">Salieron por Output desde el inicio</div>
+            <div class="metric-foot" id="production-foot">Salieron por Output desde el inicio</div>
           </article>
           <article class="metric-card">
             <span class="metric-label">Cubos en proceso</span>

@@ -19,6 +19,15 @@ Luego abre <http://localhost:8000>. Three.js y OrbitControls se cargan desde jsD
 - **Reiniciar**: limpia la simulación y vuelve a los contadores iniciales.
 - **Disposición de la planta**: matriz de 7 × 5 celdas que simula la detección por cámara. Selecciona un cubo y haz clic en una celda libre para moverlo; `Girar 90°` cambia su orientación; `Quitar` lo saca de la matriz (Feeder y Output son obligatorios) y los cubos sin colocar se añaden desde «Estaciones sin colocar». Cada cambio reconstruye la escena 3D, el grafo y reinicia la simulación. La disposición se recuerda en el navegador (`localStorage`); `Restablecer disposición` vuelve a la línea original.
 - Arrastrar sobre la escena orbita la cámara; la rueda acerca o aleja.
+- **Selector de modo** (encima de la escena): `Planta modular` (matriz editable, descrita arriba) o `Celda de clasificación`.
+
+## Celda de clasificación
+
+Reproduce el esquema «Celda Ciber-Física de Clasificación» (primera implementación): magazín → Cinta 1 con sensor de entrada, lector RFID, cámara + AprilTag y zona S_pick → brazo pick-and-place tipo SCARA (2 ejes + eje Z + pinza) → Cinta 2 con Zona A y Zona B.
+
+- Cada cubo nace con un color (azul, rojo o verde), que «identifica» el RFID. Regla de clasificación, como en el esquema: **azul → Zona A, rojo → Zona B**; el esquema no asigna el verde, así que se reparte alternando A y B (`assignCube` en `src/cell.js`).
+- El brazo toma el cubo en S_pick, lo gira hasta su zona y lo deja ahí; todo ocurre durante el tiempo de la estación S_pick, de modo que el brazo nunca atiende dos cubos a la vez.
+- Es una simulación local: no hay lectura real de RFID, cámara ni sensores.
 
 ## Arquitectura
 
@@ -27,6 +36,8 @@ Luego abre <http://localhost:8000>. Three.js y OrbitControls se cargan desde jsD
 | `src/topology.js` | Formato de la disposición, validación, grafo `G = (V, E)` y ruta de los cubos. Sin Three.js ni DOM. |
 | `src/simulation.js` | Flujo: cada estación procesa un cubo a la vez, los cubos esperan en cola si la siguiente está ocupada y una cola prolongada marca la estación en ADVERTENCIA. Sin Three.js ni DOM. |
 | `src/layout-editor.js` | Matriz interactiva. Solo entrega una disposición nueva; no conoce Three.js. |
+| `src/cell.js` | Celda de clasificación: geometría, estaciones, regla por color y movimiento del cubo y del brazo. Sin Three.js ni DOM. |
+| `src/cell-scene.js` | Dibuja la celda en 3D (cintas, sensores, cámara, brazo SCARA, zonas). |
 | `src/main.js` | Dibuja la escena 3D, el panel y conecta todo lo anterior. |
 
 ## Formato de la disposición

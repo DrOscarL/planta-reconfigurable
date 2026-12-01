@@ -382,6 +382,25 @@ button { font-family: inherit; }
 .legend-cube { margin-left: auto; color: var(--text-3); }
 .legend-cube i { width: 9px; height: 9px; background: #d8e8fb; border: 1px solid #fff; }
 
+[hidden] { display: none !important; }
+
+/* ---------- Selector de modo ---------- */
+.mode-switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
+.mode-switch button {
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.mode-switch button + button { border-left: 1px solid var(--line-strong); }
+.mode-switch button:hover { background: var(--surface-2); color: var(--text); }
+.mode-switch button.is-active { background: var(--teal-soft); color: var(--teal); }
+
 /* ---------- Disposición de la planta (matriz y grafo) ---------- */
 .config-panel { margin-top: 16px; }
 .config-body {
