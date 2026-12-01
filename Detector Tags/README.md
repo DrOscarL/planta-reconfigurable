@@ -61,6 +61,42 @@ Para ver todos los argumentos disponibles:
 py -3.10 detector_apriltags.py --help
 ```
 
+## Calibracion de la matriz
+
+Para saber en que celda esta cada cubo hay que calibrar la matriz una vez. Solo
+se repite si mueves la camara o el tablero.
+
+1. Ejecuta el detector. Si no hay calibracion guardada, la pide al iniciar;
+   tambien se puede con `--calibrar` o pulsando `C` durante la deteccion.
+2. Deja el tablero a la vista y sin tapar. Pulsa `ESPACIO` para congelar la imagen.
+3. Haz clic en las cuatro esquinas del borde exterior de la matriz, en este
+   orden y tal como se ve el tablero en el dashboard: arriba-izquierda,
+   arriba-derecha, abajo-derecha, abajo-izquierda. `Retroceso` quita el ultimo punto.
+4. Revisa que la cuadricula amarilla coincida con las celdas del tablero.
+   `Enter` guarda y `Esc` cancela.
+
+La calibracion se guarda en `calibracion.json`. Ese archivo depende de tu camara
+y de donde pusiste el tablero, por eso no se sube al repositorio. La matriz es de
+7 columnas x 5 filas, igual que el dashboard; para otro tamano usa
+`--columnas N --filas M` al calibrar.
+
+Con la matriz calibrada, la etiqueta de cada tag agrega `fila F col C | giro G`
+(o `fuera de la matriz`). Esos son los mismos datos que usa el dashboard:
+
+- **Fila y columna**: la celda en que esta el centro del tag. La celda de arriba a
+  la izquierda es fila 1, columna 1 (queda marcada como `F1 C1` en la imagen).
+- **Giro**: 0, 90, 180 o 270. El frente del cubo es el borde inferior del tag
+  impreso, el opuesto al lado rojo. Un tag que se lee derecho da 0, y cada giro
+  del cubo en sentido antihorario suma 90. Si tu cubo sale girado de forma
+  sistematica, ajusta `rotation_offset` (multiplo de 90) en `calibracion.json`.
+
+Para comprobar el calculo sin camara (tablero sintetico con tags en celdas y giros
+conocidos, pasado por el detector real):
+
+```powershell
+py -3.10 test_calibracion.py
+```
+
 ## Notas sobre tamano y rendimiento
 
 - El numero en `px` es el promedio de los cuatro lados detectados; no son

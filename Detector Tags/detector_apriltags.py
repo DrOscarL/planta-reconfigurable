@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 from pupil_apriltags import Detector
 
+from calibracion_matriz import GRID_COLS, GRID_ROWS, MatrixCalibration, calibrate
+
 
 # Familias incluidas en la biblioteca AprilTag 3 usada por pupil-apriltags.
 PUPIL_FAMILIES = (
@@ -109,6 +111,13 @@ def parse_args() -> argparse.Namespace:
         choices=ALL_FAMILIES,
         help="Familias a buscar; de forma predeterminada busca todas",
     )
+    parser.add_argument(
+        "--calibrar",
+        action="store_true",
+        help="Calibra la matriz al iniciar (tambien se puede con la tecla C)",
+    )
+    parser.add_argument("--columnas", type=int, default=GRID_COLS, help="Columnas de la matriz al calibrar")
+    parser.add_argument("--filas", type=int, default=GRID_ROWS, help="Filas de la matriz al calibrar")
     return parser.parse_args()
 
 
@@ -228,7 +237,11 @@ def draw_label(
     cv2.putText(frame, text, (x, y), font, scale, color, thickness, cv2.LINE_AA)
 
 
-def draw_detections(frame: np.ndarray, detections: list[TagDetection]) -> None:
+def draw_detections(
+    frame: np.ndarray,
+    detections: list[TagDetection],
+    calibration: MatrixCalibration | None = None,
+) -> None:
     for tag in detections:
         color = COLORS[ALL_FAMILIES.index(tag.family) % len(COLORS)]
         corners = np.round(tag.corners).astype(np.int32)
@@ -241,18 +254,29 @@ def draw_detections(frame: np.ndarray, detections: list[TagDetection]) -> None:
         top_left = corners[np.argmin(corners[:, 1])]
         process = PROCESS_BY_ID.get(tag.tag_id, "Sin asignar")
         label = f"{tag.family} | ID {tag.tag_id} | {process} | {tag.size_px:.0f} px"
+        if calibration is not None:
+            cell = calibration.cell_of(tag.center)
+            if cell is None:
+                label += " | fuera de la matriz"
+            else:
+                label += f" | fila {cell[0] + 1} col {cell[1] + 1} | giro {calibration.rotation_of(tag.corners)}"
         draw_label(frame, label, (int(top_left[0]), int(top_left[1]) - 8), color)
 
 
 def draw_status(
-    frame: np.ndarray, detections: list[TagDetection], fps: float, family_count: int
+    frame: np.ndarray,
+    detections: list[TagDetection],
+    fps: float,
+    family_count: int,
+    calibration: MatrixCalibration | None = None,
 ) -> None:
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (frame.shape[1], 72), (10, 10, 10), cv2.FILLED)
     cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
+    matrix = f"calibrada {calibration.cols}x{calibration.rows}" if calibration else "SIN CALIBRAR (pulsa C)"
     cv2.putText(
         frame,
-        f"AprilTags: {len(detections)}   |   Familias activas: {family_count}   |   FPS: {fps:.1f}",
+        f"AprilTags: {len(detections)}  |  Familias: {family_count}  |  FPS: {fps:.1f}  |  Matriz: {matrix}",
         (16, 28),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.68,
@@ -262,7 +286,7 @@ def draw_status(
     )
     cv2.putText(
         frame,
-        "Q o Esc: salir   |   R: reiniciar promedio de FPS",
+        "Q o Esc: salir   |   R: reiniciar FPS   |   C: calibrar matriz",
         (16, 57),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.52,
@@ -304,6 +328,11 @@ def main() -> int:
     window_name = "Detector universal de AprilTags"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+    calibration = MatrixCalibration.load()
+    if args.calibrar or calibration is None:
+        # Sin calibracion tambien se puede detectar: Esc en la calibracion la omite.
+        calibration = calibrate(camera, window_name, args.columnas, args.filas) or calibration
+
     fps = 0.0
     last_time = time.perf_counter()
     try:
@@ -321,19 +350,25 @@ def main() -> int:
                 args.min_margin,
                 args.max_hamming,
             )
-            draw_detections(frame, detections)
+            if calibration is not None:
+                calibration.draw(frame)
+            draw_detections(frame, detections, calibration)
 
             now = time.perf_counter()
             instant_fps = 1.0 / max(now - last_time, 1e-6)
             fps = instant_fps if fps == 0.0 else 0.90 * fps + 0.10 * instant_fps
             last_time = now
-            draw_status(frame, detections, fps, len(families))
+            draw_status(frame, detections, fps, len(families), calibration)
 
             cv2.imshow(window_name, frame)
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), ord("Q"), 27):
                 break
             if key in (ord("r"), ord("R")):
+                fps = 0.0
+                last_time = time.perf_counter()
+            if key in (ord("c"), ord("C")):
+                calibration = calibrate(camera, window_name, args.columnas, args.filas) or calibration
                 fps = 0.0
                 last_time = time.perf_counter()
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:

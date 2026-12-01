@@ -12,6 +12,9 @@ venv/
 *.pem
 *.key
 
+# Calibracion de la camara (depende de cada equipo y de donde esta el tablero)
+Detector Tags/calibracion.json
+
 # Editors and operating system
 .vscode/
 .idea/
