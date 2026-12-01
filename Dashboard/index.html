@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a111b" />
-    <title>Gemelo de planta | Dashboard</title>
+    <meta name="theme-color" content="#0b0d0c" />
+    <meta name="color-scheme" content="dark" />
+    <title>Cinthia y Valeria | Panel de línea</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="./styles.css" />
     <script type="importmap">
       {
@@ -17,64 +21,144 @@
     <script type="module" src="./src/main.js"></script>
   </head>
   <body>
-    <main class="app-shell">
-      <header class="topbar">
+    <header class="topbar">
+      <div class="topbar-inner">
         <a class="brand" href="#" aria-label="Inicio">
-          <span class="brand-mark">CV</span>
-          <span><strong>PLANTA LAB</strong><small>Gemelo digital</small></span>
+          <span class="brand-mark">GD-01</span>
+          <span class="brand-text"><strong>Cinthia y Valeria</strong><small>Gemelo digital didáctico · Línea de producción</small></span>
         </a>
         <div class="topbar-meta">
+          <span class="meta-note">Sin equipos físicos conectados</span>
           <span class="connection"><i></i><span id="connection-label">Simulación local</span></span>
-          <span class="clock" id="clock">--:--:--</span>
-          <span class="avatar">CV</span>
+          <span class="clock-wrap"><small>Hora local</small><span class="clock" id="clock">--:--:--</span></span>
         </div>
-      </header>
+      </div>
+    </header>
 
+    <main class="app-shell">
       <section class="page-heading">
         <div>
-          <p class="eyebrow">SUPERVISIÓN · LÍNEA 01</p>
-          <h1>Gemelo virtual</h1>
-          <p class="subheading">Visualización en vivo de estaciones, cubos y flujo del proceso.</p>
+          <p class="eyebrow">Supervisión · Línea 01</p>
+          <h1>Panel de línea</h1>
+          <p class="subheading">Cinco estaciones en serie. Los cubos entran por Feeder y salen por Output.</p>
         </div>
         <div class="heading-actions">
-          <button class="button button-quiet" id="reset-button" title="Reiniciar la escena">Reiniciar</button>
+          <span class="control-label">Control</span>
           <button class="button button-primary" id="run-button"><span class="button-icon">▶</span> Iniciar simulación</button>
+          <button class="button button-quiet" id="reset-button" title="Reiniciar la escena">Reiniciar</button>
         </div>
       </section>
 
-      <section class="metrics" aria-label="Resumen de la línea">
-        <article class="metric-card"><div class="metric-label">ESTACIONES ACTIVAS <span class="metric-glyph">▦</span></div><div class="metric-value"><strong id="active-count">0</strong><span>/ 5</span></div><div class="metric-foot"><i class="dot dot-green"></i> En línea</div></article>
-        <article class="metric-card"><div class="metric-label">CUBOS EN PROCESO <span class="metric-glyph">⬡</span></div><div class="metric-value"><strong id="cube-count">0</strong><span>unidades</span></div><div class="metric-foot">Flujo simulado</div></article>
-        <article class="metric-card"><div class="metric-label">PRODUCCIÓN <span class="metric-glyph">↗</span></div><div class="metric-value"><strong id="production-count">0</strong><span>terminados</span></div><div class="metric-foot">Desde el inicio</div></article>
-        <article class="metric-card"><div class="metric-label">ESTADO DE LÍNEA <span class="metric-glyph">◉</span></div><div class="metric-value status-value"><span class="status-pill" id="line-status"><i></i> DETENIDA</span></div><div class="metric-foot" id="line-status-detail">Lista para iniciar</div></article>
-      </section>
-
-      <section class="workspace-grid">
-        <article class="panel scene-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">VISTA 3D</p><h2>Distribución de planta</h2></div>
-            <div class="view-controls"><span class="live-tag"><i></i> EN VIVO</span><button class="icon-button" id="home-camera" title="Restablecer cámara" aria-label="Restablecer cámara">⌖</button></div>
+      <section class="panel line-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Vista 3D · el flujo sigue la disposición de la matriz</p>
+            <h2>Distribución de planta</h2>
           </div>
+          <div class="view-controls">
+            <ul class="state-legend" aria-label="Leyenda de estados">
+              <li><i class="shape shape-wait"></i>Espera</li>
+              <li><i class="shape shape-run"></i>Procesando</li>
+              <li><i class="shape shape-ready"></i>Listo</li>
+              <li><i class="shape shape-warn"></i>Advertencia</li>
+            </ul>
+            <span class="live-tag"><i></i> En vivo</span>
+            <button class="icon-button" id="home-camera" title="Restablecer cámara" aria-label="Restablecer cámara">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="scene-frame">
           <div class="scene-wrap" id="scene-container">
             <div class="scene-hint"><span>Arrastra para orbitar</span><b>·</b><span>Rueda para acercar</span></div>
             <div class="scene-loading" id="scene-loading">Cargando planta 3D…</div>
           </div>
-          <div class="scene-legend">
-            <span><i class="legend-square legend-feeder"></i>Feeder</span><span><i class="legend-square legend-conveyor"></i>Conveyor</span><span><i class="legend-square legend-process"></i>Process</span><span><i class="legend-square legend-quality"></i>Quality</span><span><i class="legend-square legend-output"></i>Output</span>
-            <span class="legend-cube"><i></i> Cubo de producto</span>
-          </div>
-        </article>
+        </div>
 
-        <aside class="panel stations-panel">
-          <div class="panel-heading station-heading"><div><p class="eyebrow">ESTADO ACTUAL</p><h2>Estaciones</h2></div><span class="station-total">05 TOTAL</span></div>
-          <div class="station-list" id="station-list"></div>
-          <div class="event-log">
-            <div class="event-title"><h3>Actividad reciente</h3><span>ÚLTIMOS EVENTOS</span></div>
-            <div class="event-list" id="event-list" aria-live="polite"></div>
+        <div class="station-head">
+          <h3>Estaciones</h3>
+          <span class="station-total">05 total</span>
+        </div>
+        <div class="station-list" id="station-list"></div>
+
+        <div class="scene-legend">
+          <span class="legend-title">Colores en la vista 3D</span>
+          <span><i class="legend-square legend-feeder"></i>Feeder</span>
+          <span><i class="legend-square legend-conveyor"></i>Conveyor</span>
+          <span><i class="legend-square legend-process"></i>Process</span>
+          <span><i class="legend-square legend-quality"></i>Quality</span>
+          <span><i class="legend-square legend-output"></i>Output</span>
+          <span class="legend-cube"><i></i> Cubo de producto</span>
+        </div>
+      </section>
+
+      <section class="panel config-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Detección y configuración · simulada</p>
+            <h2>Disposición de la planta</h2>
           </div>
+          <button class="button button-quiet" id="layout-reset" type="button">Restablecer disposición</button>
+        </div>
+        <div class="config-body">
+          <div class="matrix-wrap">
+            <div class="matrix" id="layout-matrix" role="group" aria-label="Matriz de estaciones"></div>
+            <p class="matrix-note">Esta matriz simula lo que detectaría la cámara. Todavía no hay cámara ni cubos físicos conectados.</p>
+          </div>
+          <div class="config-side">
+            <div>
+              <h3 class="side-title">Cubo seleccionado</h3>
+              <p class="selected-info" id="layout-selected" aria-live="polite"></p>
+              <div class="config-actions">
+                <button class="button button-quiet" id="layout-rotate" type="button" disabled>Girar 90°</button>
+                <button class="button button-quiet" id="layout-remove" type="button" disabled>Quitar</button>
+              </div>
+            </div>
+            <div>
+              <h3 class="side-title">Estaciones sin colocar</h3>
+              <div class="palette" id="layout-palette"></div>
+            </div>
+            <div>
+              <h3 class="side-title">Grafo del proceso</h3>
+              <div class="graph-view" id="graph-view"></div>
+              <p class="graph-stats" id="graph-stats"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="lower-grid">
+        <div class="metrics" aria-label="Resumen de la línea">
+          <article class="metric-card metric-hero">
+            <span class="metric-label">Cubos terminados</span>
+            <div class="metric-value"><strong id="production-count">0</strong></div>
+            <div class="metric-foot">Salieron por Output desde el inicio</div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Cubos en proceso</span>
+            <div class="metric-value"><strong id="cube-count">0</strong><span>unidades</span></div>
+            <div class="metric-foot">Flujo simulado</div>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">Estaciones activas</span>
+            <div class="metric-value"><strong id="active-count">0</strong><span id="station-max">/ 5</span></div>
+            <div class="metric-foot"><i class="dot dot-green"></i> En línea</div>
+          </article>
+          <article class="metric-card metric-status">
+            <span class="metric-label">Estado de línea</span>
+            <div class="metric-value status-value"><span class="status-pill" id="line-status"><i></i> DETENIDA</span></div>
+            <div class="metric-foot" id="line-status-detail">Lista para iniciar</div>
+          </article>
+        </div>
+
+        <aside class="panel log-panel">
+          <div class="event-title"><h3>Registro de actividad</h3><span>Últimos eventos</span></div>
+          <div class="event-list" id="event-list" aria-live="polite"></div>
         </aside>
       </section>
-      <footer><span>PLANTA LAB <b>·</b> PROTOTIPO DE SUPERVISIÓN</span><span>Three.js <b>·</b> Datos locales simulados</span></footer>
+
+      <footer><span>Cinthia y Valeria <b>·</b> Prototipo de supervisión</span><span>Three.js <b>·</b> Datos locales simulados</span></footer>
     </main>
   </body>
 </html>

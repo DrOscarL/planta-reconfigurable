@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createSimulation } from './simulation.js';
+import { createLayoutEditor } from './layout-editor.js';
+import { DEFAULT_LAYOUT, GRID, STATION_ORDER, buildProcess, cellToWorld, normalizeLayout, pointAt } from './topology.js';
 
-const STATIONS = [
-  { id: 'FEEDER', label: 'Feeder', icon: '▽', color: 0x59a8ff, status: 'READY', type: 'Alimentación de cubos' },
-  { id: 'CONVEYOR', label: 'Conveyor', icon: '≋', color: 0xf1b94f, status: 'STOP', type: 'Transporte' },
-  { id: 'PROCESS', label: 'Process', icon: '⚙', color: 0xae83ff, status: 'STOP', type: 'Proceso principal' },
-  { id: 'QUALITY', label: 'Quality', icon: '⌕', color: 0x49d59e, status: 'WAIT', type: 'Control de calidad' },
-  { id: 'OUTPUT', label: 'Output', icon: '⬡', color: 0xf27c8f, status: 'WAIT', type: 'Salida de producto' },
-];
+// Catálogo de tipos de estación. `duration` es el tiempo (en segundos) que cada una procesa un cubo.
+const CATALOG = {
+  FEEDER: { id: 'FEEDER', label: 'Feeder', icon: '▽', color: 0x59a8ff, type: 'Alimentación de cubos', duration: () => 1.0 },
+  CONVEYOR: { id: 'CONVEYOR', label: 'Conveyor', icon: '≋', color: 0xf1b94f, type: 'Transporte', duration: () => 0.8 },
+  PROCESS: { id: 'PROCESS', label: 'Process', icon: '⚙', color: 0xae83ff, type: 'Proceso principal', duration: (random) => 2.0 + random() * 1.4 },
+  QUALITY: { id: 'QUALITY', label: 'Quality', icon: '⌕', color: 0x49d59e, type: 'Control de calidad', duration: () => 1.6, doneMessage: (cube) => `Cubo #${cube.id} aprobó la inspección` },
+  OUTPUT: { id: 'OUTPUT', label: 'Output', icon: '⬡', color: 0xf27c8f, type: 'Salida de producto', duration: () => 1.2 },
+};
 
 const container = document.querySelector('#scene-container');
 const loading = document.querySelector('#scene-loading');
@@ -16,27 +20,62 @@ const eventList = document.querySelector('#event-list');
 const runButton = document.querySelector('#run-button');
 const statusPill = document.querySelector('#line-status');
 const statusDetail = document.querySelector('#line-status-detail');
+const graphView = document.querySelector('#graph-view');
+const graphStats = document.querySelector('#graph-stats');
+const counters = {
+  active: document.querySelector('#active-count'),
+  cubes: document.querySelector('#cube-count'),
+  production: document.querySelector('#production-count'),
+};
 const stationViews = new Map();
-const products = [];
+const productViews = new Map();
+const rollers = [];
 
-let scene, camera, renderer, controls, clock;
+let scene, camera, renderer, controls, clock, lineGroup;
 let running = false;
-let nextProductAt = 0;
-let completed = 0;
-let productSequence = 0;
-const laneLength = 11.3;
-const laneStart = -laneLength / 2;
-const laneEnd = laneLength / 2;
-const speed = 1.35;
-const statusClass = { READY: 'ready', RUN: 'run', WAIT: 'wait', STOP: '', FAULT: 'fault' };
+let stations = []; // estaciones activas, en el orden del flujo
+let process = null; // ruta y grafo calculados por topology.js
+let sim = null;
+let currentLayout = DEFAULT_LAYOUT;
+
+const BELT_WIDTH = 1.28;
+const VIEW_DIRECTION = new THREE.Vector3(11, 11, 13.8).normalize();
+const HOME_TARGET = new THREE.Vector3(0, 0.3, 0);
+const MAX_EVENTS = 6;
+const STORAGE_KEY = 'planta-lab:disposicion:v1';
+
+const statusClass = { READY: 'ready', RUN: 'run', WAIT: 'wait', WARN: 'warn', STOP: '', FAULT: 'fault' };
+// Aspecto de la lámpara y del brillo de cada estación según su estado.
+const LOOK = {
+  RUN: { lamp: null, glow: 0.4 },
+  READY: { lamp: 0x2bb3a6, glow: 0.18 },
+  WAIT: { lamp: 0x6c7873, glow: 0.05 },
+  WARN: { lamp: 0xe08a2e, glow: 0.3 },
+  STOP: { lamp: 0x3a4541, glow: 0.04 },
+  FAULT: { lamp: 0xe5534b, glow: 0.35 },
+};
+// El cubo cambia de color al pasar por Process y por Quality (aunque falte alguna estación).
+const RAW_COLOR = new THREE.Color(0xd8e8fb);
+const COLOR_AFTER = { PROCESS: new THREE.Color(0xc3adff), QUALITY: new THREE.Color(0x8fe5c3) };
+const hexString = (color) => `#${color.toString(16).padStart(6, '0')}`;
+
+/* ---------- Panel (DOM) ---------- */
 
 function addStationRows() {
-  stationList.innerHTML = STATIONS.map((station) => `
+  stationList.innerHTML = stations.map((station) => `
     <div class="station-row" data-station="${station.id}">
-      <div class="station-icon" style="--station-color:#${station.color.toString(16).padStart(6, '0')}">${station.icon}</div>
+      <div class="station-icon" style="--station-color:${hexString(station.color)}">${station.icon}</div>
       <div><div class="station-name">${station.label}</div><div class="station-type">${station.type}</div></div>
       <span class="state-tag ${statusClass[station.status]}">${station.status}</span>
     </div>`).join('');
+  document.querySelectorAll('.station-total').forEach((el) => { el.textContent = `${String(stations.length).padStart(2, '0')} total`; });
+}
+
+function renderGraph() {
+  graphView.innerHTML = stations.map((station, index) => `
+    <span class="graph-node" style="--station-color:${hexString(station.color)}"><i class="cell-swatch"></i>${String(index + 1).padStart(2, '0')} ${station.label}</span>${index < stations.length - 1 ? '<span class="graph-edge" aria-hidden="true">→</span>' : ''}`).join('');
+  const { nodes, edges } = process.graph;
+  graphStats.textContent = `G = (V, E) · |V| = ${nodes.length} · |E| = ${edges.length}`;
 }
 
 function addEvent(message, tone = '') {
@@ -45,20 +84,120 @@ function addEvent(message, tone = '') {
   item.className = `event-item ${tone}`;
   item.innerHTML = `<span class="event-time">${now}</span><i class="event-mark"></i><span>${message}</span>`;
   eventList.prepend(item);
-  while (eventList.children.length > 4) eventList.lastElementChild.remove();
+  while (eventList.children.length > MAX_EVENTS) eventList.lastElementChild.remove();
 }
 
 function setStationStatus(id, status) {
-  const row = stationList.querySelector(`[data-station="${id}"] .state-tag`);
-  if (!row) return;
-  row.textContent = status;
-  row.className = `state-tag ${statusClass[status] ?? ''}`;
-  const station = STATIONS.find((item) => item.id === id);
-  if (station) station.status = status;
+  const station = stations.find((item) => item.id === id);
+  if (!station || station.status === status) return;
+  station.status = status;
+  const tag = stationList.querySelector(`[data-station="${id}"] .state-tag`);
+  if (!tag) return;
+  tag.textContent = status;
+  tag.className = `state-tag ${statusClass[status] ?? ''}`;
 }
 
-function makeMaterial(color, roughness = 0.72) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.12 });
+let lastCounters = '';
+let lastDetail = '';
+function updateCounters() {
+  const active = stations.filter((station) => station.status !== 'STOP').length;
+  const key = `${active}|${stations.length}|${sim.products.length}|${sim.completed}`;
+  if (key !== lastCounters) {
+    lastCounters = key;
+    counters.active.textContent = active;
+    document.querySelector('#station-max').textContent = `/ ${stations.length}`;
+    counters.cubes.textContent = sim.products.length;
+    counters.production.textContent = sim.completed;
+  }
+  let detail = running ? 'Ciclo de producción activo' : 'Lista para iniciar';
+  const warn = stations.find((station) => station.status === 'WARN');
+  if (running && warn) detail = `Advertencia: cola en ${warn.label}`;
+  if (detail !== lastDetail) {
+    lastDetail = detail;
+    statusDetail.textContent = detail;
+  }
+}
+
+function syncStationStatuses() {
+  stations.forEach((station, index) => setStationStatus(station.id, sim.statusOf(index)));
+}
+
+function applyIdleStatuses() {
+  stations.forEach((station, index) => setStationStatus(station.id, index === 0 ? 'READY' : 'STOP'));
+}
+
+function handleSimulationEvent(event) {
+  if (event.type === 'spawn') createProduct(event.product);
+  if (event.type === 'complete') removeProductView(event.product.id);
+  addEvent(event.message, event.tone);
+}
+
+/* ---------- Disposición (topología) ---------- */
+
+function loadLayout() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const result = normalizeLayout(JSON.parse(saved));
+      if (result.ok) return result.layout;
+    }
+  } catch {
+    // sin almacenamiento o datos dañados: se usa la disposición por defecto
+  }
+  return DEFAULT_LAYOUT;
+}
+
+function saveLayout(layout) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+  } catch {
+    // modo privado o sin permiso: la disposición simplemente no se recuerda
+  }
+}
+
+// Aplica una disposición: recalcula el proceso, reconstruye la escena y reinicia la simulación.
+// Devuelve { ok, issues }; si no es válida, no cambia nada.
+function applyTopology(rawLayout, { silent = false } = {}) {
+  const result = normalizeLayout(rawLayout);
+  if (!result.ok) {
+    console.warn('Disposición no válida:', result.issues);
+    return { ok: false, issues: result.issues };
+  }
+  setRunning(false, { silent: true });
+  currentLayout = result.layout;
+  process = buildProcess(currentLayout);
+  stations = process.order.map((place) => ({ ...CATALOG[place.type], status: 'STOP', place }));
+  sim = createSimulation({
+    stations,
+    xs: process.stationS,
+    entryX: process.entryS,
+    exitX: process.exitS,
+    speed: 2.2,
+    spawnEvery: 4,
+    warnAfter: 1,
+    onEvent: handleSimulationEvent,
+  });
+  clearProductViews();
+  lastCounters = '';
+  lastDetail = '';
+  if (scene) {
+    rebuildLine();
+    frameCamera();
+  }
+  addStationRows();
+  applyIdleStatuses();
+  renderGraph();
+  editor.setLayout(currentLayout);
+  updateCounters();
+  saveLayout(currentLayout);
+  if (!silent) addEvent(`Disposición actualizada: ${stations.length} estaciones`, 'ok');
+  return { ok: true, issues: result.issues };
+}
+
+/* ---------- Escena 3D ---------- */
+
+function makeMaterial(color, roughness = 0.72, extra = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.12, ...extra });
 }
 
 function box(parent, size, position, material, options = {}) {
@@ -71,91 +210,217 @@ function box(parent, size, position, material, options = {}) {
   return mesh;
 }
 
-function createStation(station, x, group) {
+function disposeGroup(group) {
+  group.traverse((object) => {
+    object.geometry?.dispose();
+    const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+    materials.forEach((material) => {
+      material.map?.dispose();
+      material.dispose();
+    });
+  });
+}
+
+// Etiqueta de texto que siempre mira a la cámara.
+function makeLabel(text, accent = '#2bb3a6', scale = 1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(11, 13, 12, 0.9)';
+  ctx.fillRect(0, 0, 320, 72);
+  ctx.strokeStyle = '#36413d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 318, 70);
+  ctx.fillStyle = accent;
+  ctx.fillRect(14, 26, 20, 20);
+  ctx.fillStyle = '#e8eeec';
+  ctx.font = '500 28px "IBM Plex Mono", ui-monospace, Consolas, monospace';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 48, 37);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true, toneMapped: false }));
+  sprite.scale.set(1.5 * scale, 0.34 * scale, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+function createStation(station, index, group) {
   const color = station.color;
-  const base = makeMaterial(0x344354);
-  const dark = makeMaterial(0x202c39);
-  const accent = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1, emissive: color, emissiveIntensity: 0.12 });
+  const base = makeMaterial(0x3a4541);
+  const dark = makeMaterial(0x1c2321);
+  const accent = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1, emissive: color, emissiveIntensity: 0.05 });
+  const { x, z } = cellToWorld(station.place);
   const g = new THREE.Group();
-  g.position.x = x;
+  g.position.set(x, 0, z);
+  g.rotation.y = THREE.MathUtils.degToRad(station.place.rotation);
   group.add(g);
+
+  // base marcada en el piso
+  box(g, [1.7, 0.02, 1.7], [0, -0.325, 0], makeMaterial(0x1a2321, 0.9), { castShadow: false });
+  box(g, [1.7, 0.022, 0.03], [0, -0.322, 0.835], accent, { castShadow: false });
+
   box(g, [1.14, 0.13, 1.08], [0, 0.31, 0], base);
-  box(g, [0.08, 0.58, 0.08], [-0.43, 0.03, -0.39], dark);
-  box(g, [0.08, 0.58, 0.08], [0.43, 0.03, -0.39], dark);
-  box(g, [0.08, 0.58, 0.08], [-0.43, 0.03, 0.39], dark);
-  box(g, [0.08, 0.58, 0.08], [0.43, 0.03, 0.39], dark);
+  [[-0.43, -0.39], [0.43, -0.39], [-0.43, 0.39], [0.43, 0.39]].forEach(([lx, lz]) => box(g, [0.08, 0.58, 0.08], [lx, 0.03, lz], dark));
   box(g, [0.89, 0.08, 0.89], [0, 0.39, 0], accent);
-  box(g, [0.77, 0.12, 0.77], [0, 0.49, 0], makeMaterial(0x182431));
+  box(g, [0.77, 0.12, 0.77], [0, 0.49, 0], makeMaterial(0x141a19));
   const pillar = box(g, [0.12, 0.72, 0.12], [0, 0.87, 0], accent);
   const cap = box(g, [0.48, 0.13, 0.48], [0, 1.29, 0], accent);
-  box(g, [0.34, 0.22, 0.035], [0, 1.06, 0.073], makeMaterial(0x101821));
+  box(g, [0.34, 0.22, 0.035], [0, 1.06, 0.073], makeMaterial(0x0e1312));
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color }));
   lamp.position.set(0, 1.06, 0.11);
   g.add(lamp);
-  stationViews.set(station.id, { group: g, pillar, cap, lamp, material: accent, color });
+
+  const label = makeLabel(`${String(index + 1).padStart(2, '0')} ${station.label.toUpperCase()}`, hexString(color));
+  label.position.set(0, 1.9, 0);
+  g.add(label);
+
+  // escáner de la estación de calidad
+  let scanner = null;
+  if (station.id === 'QUALITY') {
+    scanner = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0x7ef0c4, toneMapped: false }));
+    scanner.position.set(0, 0.84, 0);
+    scanner.visible = false;
+    g.add(scanner);
+  }
+
+  stationViews.set(station.id, { group: g, pillar, cap, lamp, material: accent, color, scanner, capBaseY: 1.29 });
+}
+
+// Cinta transportadora: un tramo por segmento de la ruta, con rodillos que giran.
+function buildBelt(group) {
+  const rollerMaterial = makeMaterial(0x7d8b87, 0.4, { flatShading: true });
+  const beltMaterial = makeMaterial(0x232b29);
+  const railMaterial = makeMaterial(0x4d5b57);
+  const last = process.segments.length - 1;
+  process.segments.forEach((seg, k) => {
+    const extendStart = k === 0 ? 0.15 : seg.cornerStart ? BELT_WIDTH / 2 : 0;
+    const extendEnd = k === last ? 0.15 : seg.cornerEnd ? BELT_WIDTH / 2 : 0;
+    const length = seg.len + extendStart + extendEnd;
+    const shift = (extendEnd - extendStart) / 2;
+    const g = new THREE.Group();
+    g.position.set((seg.a.x + seg.b.x) / 2 + seg.dx * shift, 0, (seg.a.z + seg.b.z) / 2 + seg.dz * shift);
+    g.rotation.y = Math.atan2(-seg.dz, seg.dx);
+    box(g, [length, 0.22, BELT_WIDTH], [0, -0.01, 0], beltMaterial);
+    box(g, [length, 0.09, 0.08], [0, 0.145, -0.59], railMaterial);
+    box(g, [length, 0.09, 0.08], [0, 0.145, 0.59], railMaterial);
+    const start = -seg.len / 2 - shift;
+    for (let offset = 0.2; offset <= seg.len - 0.1; offset += 0.43) {
+      // pocas caras para que se note el giro de los rodillos
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.12, 6), rollerMaterial);
+      roller.rotation.x = Math.PI / 2;
+      roller.position.set(start + offset, 0.14, 0);
+      roller.castShadow = true;
+      g.add(roller);
+      rollers.push(roller);
+    }
+    group.add(g);
+  });
+}
+
+function rebuildLine() {
+  if (lineGroup) {
+    scene.remove(lineGroup);
+    disposeGroup(lineGroup);
+  }
+  stationViews.clear();
+  rollers.length = 0;
+  lineGroup = new THREE.Group();
+  scene.add(lineGroup);
+
+  buildBelt(lineGroup);
+
+  // contenedor de salida, alineado con el último tramo
+  const end = process.segments[process.segments.length - 1];
+  const bin = new THREE.Group();
+  bin.position.set(end.b.x + end.dx * 0.15, 0, end.b.z + end.dz * 0.15);
+  bin.rotation.y = Math.atan2(-end.dz, end.dx);
+  box(bin, [0.9, 0.34, 1.3], [0, 0.02, 0], makeMaterial(0x1a2321));
+  box(bin, [0.78, 0.02, 1.18], [0, 0.2, 0], makeMaterial(0x0b0f0e), { castShadow: false });
+  lineGroup.add(bin);
+
+  stations.forEach((station, index) => createStation(station, index, lineGroup));
+
+  const begin = process.segments[0];
+  const entry = makeLabel('ENTRADA →', '#98a5a1', 0.8);
+  entry.position.set(begin.a.x + begin.dx * 0.35, 1.15, begin.a.z + 0.95);
+  lineGroup.add(entry);
+  const exit = makeLabel('SALIDA', '#98a5a1', 0.8);
+  exit.position.set(end.b.x + end.dx * 0.15, 1.15, end.b.z + 0.95);
+  lineGroup.add(exit);
+}
+
+// Líneas de la matriz de celdas sobre el piso, con una cruz en el centro de cada una.
+function buildMatrix() {
+  const width = GRID.cols * GRID.cell;
+  const depth = GRID.rows * GRID.cell;
+  const y = -0.325;
+  const points = [];
+  for (let i = 0; i <= GRID.cols; i += 1) {
+    const x = -width / 2 + i * GRID.cell;
+    points.push(x, y, -depth / 2, x, y, depth / 2);
+  }
+  for (let j = 0; j <= GRID.rows; j += 1) {
+    const z = -depth / 2 + j * GRID.cell;
+    points.push(-width / 2, y, z, width / 2, y, z);
+  }
+  const arm = 0.16;
+  for (let row = 0; row < GRID.rows; row += 1) {
+    for (let col = 0; col < GRID.cols; col += 1) {
+      const { x, z } = cellToWorld({ row, col });
+      points.push(x - arm, y, z, x + arm, y, z, x, y, z - arm, x, y, z + arm);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  scene.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x2f3b37, transparent: true, opacity: 0.8 })));
 }
 
 function createFactory() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x111c29);
-  scene.fog = new THREE.Fog(0x111c29, 15, 26);
+  scene.background = new THREE.Color(0x0e1312);
+  scene.fog = new THREE.Fog(0x0e1312, 20, 42);
   camera = new THREE.PerspectiveCamera(37, 1, 0.1, 100);
-  camera.position.set(8.8, 8.6, 10.8);
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.12;
   container.appendChild(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.5, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
   controls.maxPolarAngle = Math.PI * 0.48;
-  controls.minDistance = 7;
-  controls.maxDistance = 20;
+  controls.minDistance = 8;
+  controls.maxDistance = 30;
 
-  scene.add(new THREE.HemisphereLight(0xb9d5ff, 0x27303a, 2.0));
-  const key = new THREE.DirectionalLight(0xfff0d7, 3.4);
-  key.position.set(-4, 9, 5);
+  scene.add(new THREE.HemisphereLight(0xcfe3df, 0x1a2220, 1.9));
+  const key = new THREE.DirectionalLight(0xfff4e0, 3.2);
+  key.position.set(-5, 11, 7);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -13, right: 13, top: 10, bottom: -10, near: 0.5, far: 35 });
+  key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x7aaeff, 1.2);
-  fill.position.set(6, 6, -6);
+  const fill = new THREE.DirectionalLight(0x4fd1c5, 0.9);
+  fill.position.set(8, 7, -8);
   scene.add(fill);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), makeMaterial(0x172330));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 30), makeMaterial(0x121817, 0.9));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.34;
   floor.receiveShadow = true;
   scene.add(floor);
-  const grid = new THREE.GridHelper(20, 40, 0x36485b, 0x253546);
-  grid.position.y = -0.32;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.52;
-  scene.add(grid);
+  buildMatrix();
 
-  const line = new THREE.Group();
-  scene.add(line);
-  const rollerMaterial = makeMaterial(0x718092, 0.38);
-  const beltMaterial = makeMaterial(0x273442);
-  box(line, [laneLength + 0.3, 0.22, 1.28], [0, -0.01, 0], beltMaterial);
-  box(line, [laneLength + 0.3, 0.09, 0.08], [0, 0.145, -0.59], makeMaterial(0x56687a));
-  box(line, [laneLength + 0.3, 0.09, 0.08], [0, 0.145, 0.59], makeMaterial(0x56687a));
-  for (let x = laneStart; x <= laneEnd; x += 0.43) {
-    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.12, 12), rollerMaterial);
-    roller.rotation.x = Math.PI / 2;
-    roller.position.set(x, 0.14, 0);
-    roller.castShadow = true;
-    line.add(roller);
-  }
-  const xPositions = [-5.4, -2.7, 0, 2.7, 5.4];
-  STATIONS.forEach((station, index) => createStation(station, xPositions[index], line));
+  rebuildLine();
+
   clock = new THREE.Clock();
   resizeRenderer();
+  frameCamera();
   window.addEventListener('resize', resizeRenderer);
   loading.classList.add('hidden');
   animate();
@@ -166,118 +431,203 @@ function resizeRenderer() {
   const width = container.clientWidth;
   const height = container.clientHeight;
   camera.aspect = width / height;
+  // en pantallas estrechas se aleja un poco para que la matriz completa quepa
+  camera.zoom = Math.min(1, camera.aspect / 1.55);
   camera.updateProjectionMatrix();
   renderer.setSize(width, height, false);
 }
 
-function createProduct() {
-  const material = new THREE.MeshStandardMaterial({ color: 0xd8e8fb, roughness: 0.35, metalness: 0.08, emissive: 0x26394b, emissiveIntensity: 0.15 });
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), material);
-  cube.position.set(laneStart - 0.6, 0.51, 0);
-  cube.castShadow = true;
-  cube.receiveShadow = true;
-  scene.add(cube);
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(cube.geometry), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.58 }));
-  cube.add(edge);
-  const product = { mesh: cube, x: laneStart - 0.6, id: ++productSequence };
-  products.push(product);
-  document.querySelector('#cube-count').textContent = products.length;
-  addEvent(`Cubo #${product.id} ingresó a la línea`, 'ok');
+// Encuadra la cámara sobre la línea actual: la centra y la aleja lo justo para que quepa completa.
+function frameCamera() {
+  if (!camera || !process) return;
+  const xs = process.vertices.map((vertex) => vertex.x);
+  const zs = process.vertices.map((vertex) => vertex.z);
+  const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  HOME_TARGET.set((minX + maxX) / 2, 0.3, (minZ + maxZ) / 2);
+  // tamaño de la línea tal como se ve desde la cámara (ancho y alto en pantalla)
+  const horizontal = new THREE.Vector2(VIEW_DIRECTION.x, VIEW_DIRECTION.z).normalize();
+  const sizeX = maxX - minX + 3;
+  const sizeZ = maxZ - minZ + 3;
+  const screenWidth = sizeX * Math.abs(horizontal.y) + sizeZ * Math.abs(horizontal.x);
+  const screenHeight = (sizeX * Math.abs(horizontal.x) + sizeZ * Math.abs(horizontal.y)) * VIEW_DIRECTION.y + 3;
+  // cuánto abarca la vista por cada unidad de distancia, según la proporción actual del recuadro
+  const viewPerUnit = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / camera.zoom;
+  const fill = 0.82;
+  const distance = THREE.MathUtils.clamp(Math.max(screenWidth / (viewPerUnit * camera.aspect * fill), screenHeight / (viewPerUnit * fill)), 12, 30);
+  camera.position.copy(HOME_TARGET).addScaledVector(VIEW_DIRECTION, distance);
+  controls.target.copy(HOME_TARGET);
+  controls.update();
 }
 
-function updateProducts(delta) {
-  for (let i = products.length - 1; i >= 0; i -= 1) {
-    const product = products[i];
-    product.x += speed * delta;
-    product.mesh.position.x = product.x;
-    product.mesh.position.y = 0.51 + Math.sin(product.x * 1.35) * 0.025;
-    product.mesh.rotation.y += delta * 0.5;
-    const progress = (product.x - laneStart) / (laneEnd - laneStart);
-    const stationIndex = Math.min(4, Math.max(0, Math.floor(progress * 5)));
-    const station = STATIONS[stationIndex];
-    if (station) {
-      if (stationIndex > 0) setStationStatus(STATIONS[stationIndex - 1].id, 'READY');
-      setStationStatus(station.id, 'RUN');
-      const view = stationViews.get(station.id);
-      if (view) view.material.emissiveIntensity = 0.12 + Math.sin(performance.now() * 0.006) * 0.08;
+/* ---------- Cubos ---------- */
+
+const cubeGeometry = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+const cubeEdges = new THREE.EdgesGeometry(cubeGeometry);
+const BASE_EMISSIVE = new THREE.Color(0x26394b);
+
+function createProduct(product) {
+  const material = new THREE.MeshStandardMaterial({ color: RAW_COLOR.clone(), roughness: 0.35, metalness: 0.08, emissive: BASE_EMISSIVE.clone(), emissiveIntensity: 0.15, transparent: true });
+  const cube = new THREE.Mesh(cubeGeometry, material);
+  const { x, z } = pointAt(process, product.x);
+  cube.position.set(x, 0.51, z);
+  cube.castShadow = true;
+  cube.receiveShadow = true;
+  const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.58 });
+  cube.add(new THREE.LineSegments(cubeEdges, edgeMaterial));
+  scene.add(cube);
+  productViews.set(product.id, { mesh: cube, material, edgeMaterial, target: RAW_COLOR });
+}
+
+function removeProductView(id) {
+  const view = productViews.get(id);
+  if (!view) return;
+  scene.remove(view.mesh);
+  view.material.dispose();
+  view.edgeMaterial.dispose();
+  productViews.delete(id);
+}
+
+function clearProductViews() {
+  for (const id of [...productViews.keys()]) removeProductView(id);
+}
+
+// `product.x` es la distancia recorrida sobre la ruta; pointAt la convierte en posición 3D.
+function updateProducts(delta, time) {
+  sim.update(delta);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+  const lastStation = process.stationS[process.stationS.length - 1];
+  for (const product of sim.products) {
+    const view = productViews.get(product.id);
+    if (!view) continue;
+    const { mesh, material, edgeMaterial } = view;
+    const { x, z } = pointAt(process, product.x);
+    mesh.position.x = x;
+    mesh.position.z = z;
+    const done = product.stage > 0 ? stations[product.stage - 1].id : null;
+    if (COLOR_AFTER[done]) view.target = COLOR_AFTER[done];
+    material.color.lerp(view.target, Math.min(1, delta * 6));
+    if (product.phase === 'processing') {
+      material.emissive.setHex(stations[product.station].color);
+      material.emissiveIntensity = 0.25 + pulse * 0.3;
+    } else {
+      material.emissive.copy(BASE_EMISSIVE);
+      material.emissiveIntensity = 0.15;
     }
-    if (product.x > laneEnd + 0.8) {
-      scene.remove(product.mesh);
-      product.mesh.geometry.dispose();
-      product.mesh.material.dispose();
-      products.splice(i, 1);
-      completed += 1;
-      document.querySelector('#production-count').textContent = completed;
-      document.querySelector('#cube-count').textContent = products.length;
-      setStationStatus('OUTPUT', 'READY');
-      addEvent(`Cubo #${product.id} completó el proceso`, 'ok');
-    }
+    // al salir, el cubo se desvanece dentro del contenedor
+    const fade = product.phase === 'exiting' ? THREE.MathUtils.clamp((process.exitS - product.x) / (process.exitS - lastStation) + 0.1, 0, 1) : 1;
+    material.opacity = fade;
+    edgeMaterial.opacity = 0.58 * fade;
+    mesh.scale.setScalar(0.6 + 0.4 * fade);
   }
+}
+
+/* ---------- Animación de estaciones ---------- */
+
+function animateStations(delta, time) {
+  const blink = Math.sin(time * 9) > 0 ? 1 : 0.35;
+  const smooth = Math.min(1, delta * 14);
+  stations.forEach((station, index) => {
+    const view = stationViews.get(station.id);
+    if (!view) return;
+    const look = LOOK[station.status] ?? LOOK.STOP;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+
+    view.lamp.material.color.setHex(look.lamp ?? station.color);
+    let glow = look.glow;
+    if (station.status === 'RUN') glow += pulse * 0.14;
+    if (station.status === 'WARN') glow *= blink;
+    view.material.emissiveIntensity = glow;
+
+    const cube = sim.productAt(index);
+    const working = running && cube && cube.phase === 'processing';
+    const progress = working ? cube.progress : 0;
+
+    // el cabezal sube y baja mientras trabaja; en Process da tres golpes
+    let drop = 0;
+    if (working) {
+      if (station.id === 'PROCESS') drop = (0.5 - 0.5 * Math.cos(progress * Math.PI * 6)) * 0.3;
+      else drop = Math.sin(progress * Math.PI) * 0.08;
+    }
+    view.cap.position.y += (view.capBaseY - drop - view.cap.position.y) * smooth;
+
+    if (view.scanner) {
+      view.scanner.visible = working;
+      if (working) view.scanner.position.z = Math.sin(progress * Math.PI * 4) * 0.3;
+    }
+  });
+
+  if (running) for (const roller of rollers) roller.rotateY(-delta * 10);
 }
 
 function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
+  const time = clock.elapsedTime;
   controls.update();
   if (running) {
-    nextProductAt += delta;
-    if (nextProductAt >= 3.5 && products.length < 3) {
-      nextProductAt = 0;
-      createProduct();
-    }
-    updateProducts(delta);
+    updateProducts(delta, time);
+    syncStationStatuses();
   }
+  animateStations(delta, time);
+  updateCounters();
   renderer.render(scene, camera);
 }
 
-function setRunning(value) {
+/* ---------- Controles ---------- */
+
+function setRunning(value, { silent = false } = {}) {
   running = value;
   runButton.innerHTML = running ? '<span class="button-icon">Ⅱ</span> Pausar simulación' : '<span class="button-icon">▶</span> Iniciar simulación';
   statusPill.classList.toggle('running', running);
   statusPill.innerHTML = running ? '<i></i> EN MARCHA' : '<i></i> DETENIDA';
-  statusDetail.textContent = running ? 'Ciclo de producción activo' : 'Lista para iniciar';
-  document.querySelector('#active-count').textContent = running ? '5' : '1';
   if (running) {
-    setStationStatus('CONVEYOR', 'RUN');
-    setStationStatus('PROCESS', 'RUN');
-    addEvent('Simulación de línea iniciada', 'ok');
+    syncStationStatuses();
+    if (!silent) addEvent('Simulación de línea iniciada', 'ok');
   } else {
-    STATIONS.forEach((station, index) => setStationStatus(station.id, index === 0 ? 'READY' : 'STOP'));
-    addEvent('Simulación pausada');
+    applyIdleStatuses();
+    if (!silent) addEvent('Simulación pausada');
   }
+  if (sim) updateCounters();
 }
 
 function resetSimulation() {
-  setRunning(false);
-  for (const product of products) {
-    scene.remove(product.mesh);
-    product.mesh.geometry.dispose();
-    product.mesh.material.dispose();
-  }
-  products.length = 0;
-  nextProductAt = 0;
-  completed = 0;
-  productSequence = 0;
-  document.querySelector('#cube-count').textContent = '0';
-  document.querySelector('#production-count').textContent = '0';
+  setRunning(false, { silent: true });
+  sim.reset();
+  clearProductViews();
   eventList.innerHTML = '';
   addEvent('Simulación reiniciada');
+  updateCounters();
 }
 
 function setClock() {
   document.querySelector('#clock').textContent = new Date().toLocaleTimeString('es-CL', { hour12: false });
 }
 
-addStationRows();
+const editor = createLayoutEditor({
+  matrixEl: document.querySelector('#layout-matrix'),
+  selectedEl: document.querySelector('#layout-selected'),
+  rotateButton: document.querySelector('#layout-rotate'),
+  removeButton: document.querySelector('#layout-remove'),
+  paletteEl: document.querySelector('#layout-palette'),
+  catalog: CATALOG,
+  onChange: (layout) => applyTopology(layout),
+});
+
+applyTopology(loadLayout(), { silent: true });
 setClock();
 window.setInterval(setClock, 1000);
 runButton.addEventListener('click', () => setRunning(!running));
 document.querySelector('#reset-button').addEventListener('click', resetSimulation);
-document.querySelector('#home-camera').addEventListener('click', () => {
-  camera.position.set(8.8, 8.6, 10.8);
-  controls.target.set(0, 0.5, 0);
-  controls.update();
-});
+document.querySelector('#layout-reset').addEventListener('click', () => applyTopology(DEFAULT_LAYOUT));
+document.querySelector('#home-camera').addEventListener('click', frameCamera);
+
+// Punto de entrada para integraciones futuras (detección por cámara, MQTT):
+//   plantTwin.applyTopology([{ type: 'FEEDER', row: 2, col: 1, rotation: 0 }, ...])
+window.plantTwin = {
+  applyTopology: (layout) => applyTopology(layout),
+  getTopology: () => JSON.parse(JSON.stringify(currentLayout)),
+  stationOrder: STATION_ORDER,
+};
 
 try {
   createFactory();
