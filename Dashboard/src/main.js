@@ -324,46 +324,168 @@ function makeLabel(text, accent = '#2bb3a6', scale = 1) {
   return sprite;
 }
 
+/* Equipos de la planta modular. Sistema local de cada uno: x = sentido de la cinta,
+   z = a lo ancho (el frente mira a +z), y = altura. La cinta tiene su cara superior en y = 0.1
+   y los cubos viajan a y = 0.51 (arriba a 0.72), así que nada puede ocupar esa franja sobre la cinta. */
+
+// Pantalla con la marca verde de «inspección aprobada».
+function checkTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0d2219';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(78, 84);
+  ctx.lineTo(112, 116);
+  ctx.lineTo(182, 44);
+  ctx.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const EQUIPMENT = {
+  // Tolva sobre cuatro patas: el cubo cae por la boquilla a la cinta.
+  FEEDER({ g, body, steel, accent, put }) {
+    [[-0.6, -0.85], [0.6, -0.85], [-0.6, 0.85], [0.6, 0.85]].forEach(([lx, lz]) => put([0.08, 1.3, 0.08], [lx, 0.31, lz], steel));
+    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.32, 0.75, 4, 1, true), body);
+    funnel.material = body.clone();
+    funnel.material.side = THREE.DoubleSide;
+    funnel.rotation.y = Math.PI / 4;
+    funnel.position.y = 1.35;
+    funnel.castShadow = true;
+    g.add(funnel);
+    [-0.67, 0.67].forEach((o) => {
+      put([1.4, 0.05, 0.05], [0, 1.73, o], accent);
+      put([0.05, 0.05, 1.4], [o, 1.73, 0], accent);
+    });
+    put([0.34, 0.36, 0.34], [0, 0.98, 0], steel);
+    const cap = put([0.3, 0.05, 0.3], [0, 0.82, 0], accent);
+    return { cap, capBaseY: 0.82, stroke: 0.04, lamp: [0.67, 1.86, 0.67] };
+  },
+  // Módulo de cinta: guardas laterales, motor y caja de control.
+  CONVEYOR({ g, steel, dark, accent, put }) {
+    [-0.72, 0.72].forEach((lz) => {
+      put([1.3, 0.24, 0.06], [0, 0.3, lz], steel);
+      put([1.3, 0.03, 0.07], [0, 0.43, lz], accent);
+    });
+    [[-0.5, -0.62], [0.5, -0.62], [-0.5, 0.62], [0.5, 0.62]].forEach(([lx, lz]) => put([0.08, 0.3, 0.08], [lx, -0.2, lz], dark));
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 18), steel);
+    motor.rotation.x = Math.PI / 2;
+    motor.position.set(0, 0.05, -1.0);
+    motor.castShadow = true;
+    g.add(motor);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 18), accent);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, 0.05, -1.28);
+    g.add(ring);
+    put([0.08, 0.6, 0.08], [0.35, 0.0, 0.95], dark);
+    const cap = put([0.32, 0.26, 0.16], [0.35, 0.4, 0.95], steel);
+    return { cap, capBaseY: 0.4, stroke: 0, lamp: [0.35, 0.62, 0.95] };
+  },
+  // Máquina con túnel: la cinta pasa por dentro; un pistón golpea el cubo y una pantalla muestra su estado.
+  PROCESS({ g, body, steel, dark, accent, put }) {
+    [-0.9, 0.9].forEach((lz) => put([1.1, 1.44, 0.4], [0, 0.38, lz], body));
+    put([1.1, 0.4, 2.2], [0, 1.3, 0], body);
+    put([1.14, 0.05, 2.24], [0, 1.52, 0], accent);
+    put([0.5, 0.34, 0.03], [0, 0.75, 1.11], dark);
+    const screen = put([0.44, 0.28, 0.02], [0, 0.75, 1.13], new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.7, roughness: 0.3 }));
+    screen.castShadow = false;
+    const cap = put([0.34, 0.2, 0.34], [0, 0.95, 0], steel);
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), steel);
+    rod.position.y = 0.25;
+    cap.add(rod);
+    return { cap, capBaseY: 0.95, stroke: 0.12, lamp: [0.45, 1.64, 0.85] };
+  },
+  // Pórtico con cámara sobre la cinta y monitor con la marca verde al frente.
+  QUALITY({ g, steel, dark, accent, put }) {
+    [-0.78, 0.78].forEach((lz) => put([0.1, 1.5, 0.1], [0, 0.41, lz], steel));
+    put([0.12, 0.12, 1.7], [0, 1.15, 0], steel);
+    put([0.13, 0.03, 1.7], [0, 1.22, 0], accent);
+    const cap = put([0.34, 0.26, 0.34], [0, 0.98, 0], dark);
+    put([0.12, 0.05, 0.12], [0, 0.83, 0], accent);
+    // monitor
+    put([0.6, 0.04, 0.4], [0, -0.32, 1.4], dark);
+    put([0.07, 0.6, 0.07], [0, -0.02, 1.4], steel);
+    const monitor = new THREE.Group();
+    monitor.position.set(0, 0.55, 1.4);
+    monitor.rotation.x = -0.12;
+    g.add(monitor);
+    put([0.86, 0.58, 0.05], [0, 0, 0], dark, monitor);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.46), new THREE.MeshBasicMaterial({ map: checkTexture(), toneMapped: false }));
+    face.position.z = 0.03;
+    monitor.add(face);
+    return { cap, capBaseY: 0.98, stroke: 0.05, lamp: [0.5, 0.95, 1.4], scanner: true };
+  },
+  // Portal de salida y una tarima con cajas naranjas.
+  OUTPUT({ steel, dark, accent, put }) {
+    [-0.78, 0.78].forEach((lz) => put([0.1, 1.4, 0.1], [0, 0.36, lz], steel));
+    put([0.12, 0.12, 1.7], [0, 1.0, 0], steel);
+    put([0.13, 0.03, 1.7], [0, 1.07, 0], accent);
+    const cap = put([0.28, 0.16, 0.2], [0, 1.18, 0], dark);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x9a7b4f, roughness: 0.8 });
+    const crate = new THREE.MeshStandardMaterial({ color: 0xe8a15a, roughness: 0.6 });
+    put([0.95, 0.08, 0.95], [0, -0.3, 1.55], wood);
+    [[-0.23, -0.05], [0.23, -0.05]].forEach(([cx, cy]) => put([0.42, 0.42, 0.42], [cx, cy, 1.55], crate));
+    put([0.42, 0.42, 0.42], [0, 0.37, 1.55], crate);
+    return { cap, capBaseY: 1.18, stroke: 0.04, lamp: [0, 1.36, 0] };
+  },
+};
+
+// Dirección de la cinta en la posición de la estación (la del tramo por el que llega el cubo).
+function beltDirectionAt(s) {
+  const seg = process.segments.find((item) => s > item.startS + 1e-6 && s <= item.startS + item.len + 1e-6) ?? process.segments[0];
+  return seg;
+}
+
 function createStation(station, index, group) {
   const color = station.color;
-  const base = makeMaterial(0x3a4541);
+  const body = makeMaterial(0xc5ced3, 0.55);
+  const steel = makeMaterial(0x7f8d93, 0.4);
   const dark = makeMaterial(0x1c2321);
   const accent = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1, emissive: color, emissiveIntensity: 0.05 });
   const { x, z } = cellToWorld(station.place);
   const g = new THREE.Group();
   g.position.set(x, 0, z);
-  g.rotation.y = THREE.MathUtils.degToRad(station.place.rotation);
+  // El equipo se alinea con la cinta; la orientación detectada solo decide hacia qué lado mira su frente.
+  const belt = beltDirectionAt(process.stationS[index]);
+  const turn = THREE.MathUtils.degToRad(station.place.rotation);
+  let angle = Math.atan2(-belt.dz, belt.dx);
+  if (Math.sin(turn) * -belt.dz + Math.cos(turn) * belt.dx < -1e-6) angle += Math.PI;
+  g.rotation.y = angle;
   group.add(g);
 
   // base marcada en el piso
   box(g, [1.7, 0.02, 1.7], [0, -0.325, 0], makeMaterial(0x1a2321, 0.9), { castShadow: false });
   box(g, [1.7, 0.022, 0.03], [0, -0.322, 0.835], accent, { castShadow: false });
 
-  box(g, [1.14, 0.13, 1.08], [0, 0.31, 0], base);
-  [[-0.43, -0.39], [0.43, -0.39], [-0.43, 0.39], [0.43, 0.39]].forEach(([lx, lz]) => box(g, [0.08, 0.58, 0.08], [lx, 0.03, lz], dark));
-  box(g, [0.89, 0.08, 0.89], [0, 0.39, 0], accent);
-  box(g, [0.77, 0.12, 0.77], [0, 0.49, 0], makeMaterial(0x141a19));
-  const pillar = box(g, [0.12, 0.72, 0.12], [0, 0.87, 0], accent);
-  const cap = box(g, [0.48, 0.13, 0.48], [0, 1.29, 0], accent);
-  box(g, [0.34, 0.22, 0.035], [0, 1.06, 0.073], makeMaterial(0x0e1312));
+  const put = (size, position, material, parent = g) => box(parent, size, position, material);
+  const parts = EQUIPMENT[station.id]({ g, body, steel, dark, accent, put });
+
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), new THREE.MeshBasicMaterial({ color }));
-  lamp.position.set(0, 1.06, 0.11);
+  lamp.position.set(...parts.lamp);
   g.add(lamp);
 
   const label = makeLabel(`${String(index + 1).padStart(2, '0')} ${station.label.toUpperCase()}`, hexString(color));
-  label.position.set(0, 1.9, 0);
+  label.position.set(0, 2.15, 0);
   g.add(label);
 
-  // escáner de la estación de calidad
+  // barra de escaneo de la estación de calidad: cruza la cinta y recorre al cubo
   let scanner = null;
-  if (station.id === 'QUALITY') {
-    scanner = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0x7ef0c4, toneMapped: false }));
-    scanner.position.set(0, 0.84, 0);
+  if (parts.scanner) {
+    scanner = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.95), new THREE.MeshBasicMaterial({ color: 0x7ef0c4, toneMapped: false }));
+    scanner.position.set(0, 0.8, 0);
     scanner.visible = false;
     g.add(scanner);
   }
 
-  stationViews.set(station.id, { group: g, pillar, cap, lamp, material: accent, color, scanner, capBaseY: 1.29 });
+  stationViews.set(station.id, { group: g, cap: parts.cap, lamp, material: accent, color, scanner, capBaseY: parts.capBaseY, stroke: parts.stroke });
 }
 
 // Cinta transportadora: un tramo por segmento de la ruta, con rodillos que giran.
@@ -636,17 +758,17 @@ function animateStations(delta, time) {
     const working = running && cube && cube.phase === 'processing';
     const progress = working ? cube.progress : 0;
 
-    // el cabezal sube y baja mientras trabaja; en Process da tres golpes
+    // el cabezal baja mientras trabaja (`stroke` es cuánto puede bajar); en Process da tres golpes
     let drop = 0;
     if (working) {
-      if (station.id === 'PROCESS') drop = (0.5 - 0.5 * Math.cos(progress * Math.PI * 6)) * 0.3;
-      else drop = Math.sin(progress * Math.PI) * 0.08;
+      const stroke = view.stroke ?? 0.08;
+      drop = station.id === 'PROCESS' ? (0.5 - 0.5 * Math.cos(progress * Math.PI * 6)) * stroke : Math.sin(progress * Math.PI) * stroke;
     }
     view.cap.position.y += (view.capBaseY - drop - view.cap.position.y) * smooth;
 
     if (view.scanner) {
       view.scanner.visible = working;
-      if (working) view.scanner.position.z = Math.sin(progress * Math.PI * 4) * 0.3;
+      if (working) view.scanner.position.x = Math.sin(progress * Math.PI * 4) * 0.3;
     }
     if (view.beam) view.beam.visible = Boolean(working);
   });

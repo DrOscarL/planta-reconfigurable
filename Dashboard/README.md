@@ -58,7 +58,7 @@ Es el contrato que podrá entregar la detección por cámara:
 - `row`, `col`: celda de la matriz, desde 0 (5 filas, 7 columnas).
 - `rotation`: orientación en grados (0, 90, 180 o 270).
 
-Reglas para construir el proceso: el orden del flujo sigue el tipo de estación (Feeder → Conveyor → Process → Quality → Output); Feeder y Output son obligatorias; entre dos estaciones consecutivas el cubo viaja por una ruta en L (primero columnas, luego filas). La posición y la orientación cambian la geometría de la planta, no el orden del flujo. Limitación actual: una ruta puede pasar por una celda ocupada por otra estación.
+Reglas para construir el proceso: el orden del flujo sigue el tipo de estación (Feeder → Conveyor → Process → Quality → Output); Feeder y Output son obligatorias; entre dos estaciones consecutivas el cubo viaja por una ruta en L (primero columnas, luego filas). La posición cambia la geometría de la planta, no el orden del flujo. Cada equipo (tolva, módulo de cinta, máquina con túnel, pórtico con monitor y portal de salida con cajas) se alinea solo con el tramo de cinta por el que llega el cubo; la orientación (`rotation`) decide hacia qué lado mira su frente (pantalla, monitor, tarima). Limitación actual: una ruta puede pasar por una celda ocupada por otra estación.
 
 Desde la consola del navegador o desde una futura integración:
 
