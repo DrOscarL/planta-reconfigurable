@@ -4,11 +4,10 @@ Este documento fija cómo se comunican las cuatro partes del sistema. Cualquier 
 nuevo (por ejemplo PLCnext) debe respetar estos tópicos y formatos.
 
 ```
- Cámara + detector ──planta/topologia──►  Broker MQTT  ◄──presencia, params── Cubos (ESP32-C3)
-                                              │  ▲                              ▲
-                               topología,     │  │  estado, config/set,         │
-                               presencia,     ▼  │  localizar, modo             │
-                               params      Gemelo web (maestro) ────────────────┘
+ Cámara + detector ──planta/topologia──►  Broker MQTT  ◄──── estado, eventos, params ──── Cubos (ESP32-C3)
+                                              │  ▲              oferta ⇄ respuesta entre cubos   ▲
+                                              ▼  │                                            │
+                                         Gemelo web  ── control, modo, config/set, localizar ──┘
 ```
 
 - **Broker**: Mosquitto en el notebook de la demostración. Puerto `1883` (TCP) para el
@@ -46,19 +45,50 @@ Existe la arista (i, j) si la estación j ocupa una de las celdas de salida de i
 donde `D(τ)` es el conjunto de salidas del tipo (tabla anterior). El almacén intermedio es el
 único que reparte hacia dos celdas, lo que permite montar dos mecanizados en paralelo.
 
+## Ejecución distribuida
+
+Cada cubo **ejecuta el proceso de su estación**: genera, transforma, inspecciona o empaca los
+productos virtuales con sus propios parámetros y su propio reloj, y decide su estado. Con la
+topología publicada por la cámara, cada cubo calcula el grafo completo y sabe quiénes son sus
+sucesores. Los productos pasan de un cubo a otro mediante una oferta con respuesta, de modo que
+un cubo nunca supera su capacidad:
+
+```
+ cubo i (producto terminado)                     cubo j (sucesor)
+   ── planta/cubo/j/oferta {"de":i,"pid":"F-12","edad":8350,"etapa":"mecanizado"} ──►
+   ◄── planta/cubo/i/respuesta {"de":j,"pid":"F-12","ok":true} ──  (o "ok":false si está lleno)
+```
+
+Si la respuesta no llega en 0,8 s, el cubo i reintenta (con otro sucesor si tiene varios). El
+cubo j ignora ofertas repetidas del mismo producto. `edad` es el tiempo acumulado del producto en
+la planta, en milisegundos, medido por los relojes de los cubos.
+
+El gemelo **observa** la planta a partir de los eventos y estados que publican los cubos, y en
+paralelo calcula el modelo. La diferencia entre ambos (e<sub>TH</sub>) incluye ahora los efectos reales
+de la red: retardos, reintentos y relojes independientes.
+
 ## Tópicos
 
 | Tópico | Publica | Retenido | Contenido |
 |---|---|---|---|
 | `planta/topologia` | detector | sí | disposición detectada (ver abajo) |
 | `planta/modo` | gemelo | sí | `sombra` o `gemelo` |
+| `planta/control` | gemelo | sí | `marcha` o `pausa` |
+| `planta/control/reiniciar` | gemelo | no | vacío; cada cubo descarta sus productos |
 | `planta/cubo/{id}/presencia` | cubo (y su testamento LWT) | sí | `online` u `offline` |
-| `planta/cubo/{id}/info` | cubo | sí | `{"id":3,"type":"MACHINING_A","fw":"1.0.0","ip":"192.168.1.20","rssi":-58}` |
+| `planta/cubo/{id}/info` | cubo | sí | `{"id":3,"type":"MACHINING_A","fw":"2.0.0","ip":"192.168.1.20","rssi":-58}` |
 | `planta/cubo/{id}/params` | cubo | sí | parámetros vigentes, p. ej. `{"tp":5.0,"cv":0.2}` |
-| `planta/cubo/{id}/config/set` | gemelo | no | cambio parcial, p. ej. `{"tp":6.5}` |
-| `planta/cubo/{id}/estado` | gemelo | no | `RUN`, `WAIT`, `WARN`, `FAULT`, `STOP` o `CONFIG` |
-| `planta/cubo/{id}/localizar` | gemelo | no | vacío; el cubo destella 3 s |
+| `planta/cubo/{id}/config/set` | gemelo | no | cambio parcial, p. ej. `{"tp":6.5}` (solo modo gemelo) |
+| `planta/cubo/{id}/estado` | cubo | sí | `{"e":"RUN","ocup":1,"cap":1,"activo":true}` al cambiar y cada 3 s |
+| `planta/cubo/{id}/evento` | cubo | no | `{"t":"entra","pid":"F-12","etapa":"crudo"}`, `{"t":"completa","pid":..,"edad":41230}`, `{"t":"rechazo",..}` |
+| `planta/cubo/{id}/oferta` | cubo antecesor | no | producto ofrecido (ver arriba) |
+| `planta/cubo/{id}/respuesta` | cubo sucesor | no | aceptación o rechazo de la oferta |
+| `planta/cubo/{id}/localizar` | gemelo | no | vacío; el cubo destella 3 s (solo modo gemelo) |
 | `planta/gemelo/kpi` | gemelo | no | indicadores cada 1 s (ver abajo) |
+
+Estados (`e`): `RUN` procesando, `WAIT` sin trabajo o esperando completar lote, `WARN` producto
+terminado bloqueado más de 1,5 s, `CONFIG` el cubo no está en un camino de Alimentación a Salida,
+`STOP` planta en pausa.
 
 ### `planta/topologia`
 
@@ -80,7 +110,7 @@ El detector publica solo cuando la disposición cambia y se mantiene igual duran
 
 ```json
 { "th": 21.4, "th_pred": 21.6, "e_th": 0.009, "wip": 6.1, "w": 17.2,
-  "rechazos": 3, "salidas": 42, "cuello": "MACHINING_A" }
+  "rechazos": 3, "salidas": 42, "cuello": "MACHINING_A", "fuente": "planta" }
 ```
 
 `th` y `th_pred` están en productos por minuto; `w` en segundos.
@@ -89,25 +119,23 @@ El detector publica solo cuando la disposición cambia y se mantiene igual duran
 
 | | Sombra digital | Gemelo digital |
 |---|---|---|
-| Físico → digital | automático: topología, presencia y parámetros | automático |
-| Digital → físico | manual (no se envía nada a los cubos) | automático: estado en el LED, parámetros y localizar |
-| LED del cubo | color fijo del tipo de estación | color del estado de su estación |
-| Parámetros | solo lectura en el gemelo | editables desde el gemelo; el cubo los guarda y confirma |
+| Físico → digital | automático: topología, estados, eventos y parámetros | automático |
+| Digital → físico | solo marcha y pausa (operación) | además: parámetros y localizar |
+| Parámetros | solo lectura en el gemelo | editables; el cubo los guarda y confirma |
 
-En modo gemelo, un cambio de parámetro **solo se aplica cuando el cubo lo confirma**
-publicando de nuevo `params`. Si el cubo está desconectado, el cambio no se aplica.
+En ambos modos el LED muestra el estado que el propio cubo calcula. En modo gemelo, un cambio de
+parámetro **solo se aplica cuando el cubo lo confirma** publicando de nuevo `params`.
 
 ## Colores del LED
 
 | Situación | Color |
 |---|---|
 | Conectando a WiFi o MQTT | blanco parpadeando |
-| Modo sombra | color del tipo, fijo y tenue |
 | `RUN` | color del tipo, pulsando |
 | `WAIT` | amarillo tenue fijo |
 | `WARN` | amarillo parpadeando |
 | `FAULT` | rojo parpadeando |
-| `CONFIG` (estación sin conexión válida en el grafo) | ámbar parpadeo rápido |
+| `CONFIG` (estación fuera del flujo o sin topología) | ámbar parpadeo rápido |
 | `STOP` | blanco muy tenue |
 | Localizar | destellos blancos durante 3 s |
 

@@ -4,6 +4,7 @@
 import { DISPOSICION_INICIAL, ESTACIONES, MATRIZ, parametrosPorDefecto } from './estaciones.js';
 import { construirGrafo, ordenTopologico } from './grafo.js';
 import { crearSimulacion } from './simulacion.js';
+import { crearObservador } from './observador.js';
 import { predecir } from './modelo.js';
 import { crearEscena } from './escena.js';
 import { crearEnlace } from './enlace.js';
@@ -26,10 +27,10 @@ let modo = 'sombra';
 let corriendo = false;
 let seleccion = null;
 let seleccionEditor = null;
-const enviados = new Map(); // id → último estado enviado al cubo
-let ultimoRefresco = 0;
+let dinamica = leer('gemelo:dinamica', 'planta'); // 'planta' (cubos) o 'simulacion' (respaldo)
 
 const sim = crearSimulacion();
+const obs = crearObservador();
 const escena = crearEscena($('#escena'), { alSeleccionar: (id) => { seleccion = id; renderEstaciones(); } });
 
 const enlace = crearEnlace({
@@ -38,7 +39,6 @@ const enlace = crearEnlace({
     $('#pill-mqtt').classList.toggle('ok', ok);
     $('#btn-conectar').textContent = ok ? 'Desconectar' : 'Conectar';
     evento(ok ? 'Conectado al broker MQTT' : 'Sin conexión con el broker');
-    enviados.clear();
     renderEstaciones();
   },
   error: (m) => evento(`MQTT: ${m}`),
@@ -53,11 +53,17 @@ const enlace = crearEnlace({
   presencia(id, online) {
     if (!ESTACIONES[id] || enLinea.get(id) === online) return;
     enLinea.set(id, online);
-    enviados.delete(id);
     evento(`Cubo ${ESTACIONES[id].nombre}: ${online ? 'en línea' : 'desconectado'}`);
     renderEstaciones();
   },
   info() {},
+  control(orden) {
+    if (dinamica !== 'planta') return;
+    corriendo = orden === 'marcha';
+    $('#btn-correr').textContent = corriendo ? 'Pausar' : 'Iniciar';
+  },
+  estadoCubo(id, datos) { if (datos?.e) obs.estado(id, datos.e); },
+  evento(id, ev) { obs.evento(id, ev); },
   params(id, valores) {
     if (!ESTACIONES[id] || !valores) return;
     const vigentes = params.get(id);
@@ -65,7 +71,7 @@ const enlace = crearEnlace({
     for (const [k, v] of Object.entries(valores)) {
       if (k in vigentes && Number.isFinite(Number(v)) && vigentes[k] !== Number(v)) { vigentes[k] = Number(v); cambio = true; }
     }
-    if (cambio) sim.reiniciarMedicion();
+    if (cambio) { sim.reiniciarMedicion(); obs.reiniciarMedicion(); }
     const p = pendientes.get(id);
     if (p) {
       clearTimeout(p.temporizador);
@@ -84,9 +90,9 @@ function aplicarDisposicion(nueva, origen) {
   if (origen === 'manual') guardar('gemelo:disposicion', disposicion);
   grafo = construirGrafo(disposicion);
   sim.configurar(grafo, params);
+  obs.reiniciarMedicion();
   escena.dibujar(grafo);
   escena.limpiarProductos();
-  enviados.clear();
   $('#fuente').textContent = fuente;
   renderGrafo();
   renderEstaciones();
@@ -187,10 +193,11 @@ $('#lista-estaciones').addEventListener('click', (e) => {
 /* ---------- Modo ---------- */
 
 const EXPLICACION = {
-  sombra: '<b>Sombra digital.</b> La cámara y los cubos actualizan el gemelo de forma automática (físico → digital). '
-    + 'El gemelo no actúa sobre la planta: los LED muestran solo el tipo de estación y los parámetros no se modifican desde aquí.',
-  gemelo: '<b>Gemelo digital.</b> Flujo automático en ambos sentidos. Cada LED refleja el estado de su estación en el gemelo '
-    + 'y los cambios de parámetros se envían al cubo, que los guarda y los confirma antes de aplicarse.',
+  sombra: '<b>Sombra digital.</b> La planta actualiza el gemelo de forma automática: la cámara entrega la disposición y cada cubo, '
+    + 'que ejecuta su propio proceso, informa su estado y sus productos (físico → digital). El gemelo observa y compara con el modelo, '
+    + 'pero no modifica la planta.',
+  gemelo: '<b>Gemelo digital.</b> Flujo automático en ambos sentidos. Además de observar, el gemelo actúa sobre la planta: '
+    + 'envía nuevos parámetros a los cubos, que los guardan y confirman antes de aplicarlos, y puede localizar cada cubo.',
 };
 
 function cambiarModo(nuevo, publicar = true) {
@@ -198,7 +205,6 @@ function cambiarModo(nuevo, publicar = true) {
   document.querySelectorAll('.modo').forEach((b) => b.classList.toggle('activo', b.dataset.modo === modo));
   $('#explicacion-modo').innerHTML = EXPLICACION[modo];
   if (publicar) enlace.modo(modo);
-  enviados.clear();
   evento(`Modo ${modo === 'gemelo' ? 'gemelo digital' : 'sombra digital'}`);
   renderEstaciones();
 }
@@ -207,14 +213,19 @@ document.querySelectorAll('.modo').forEach((b) => b.addEventListener('click', ()
 /* ---------- Controles ---------- */
 
 $('#btn-correr').addEventListener('click', () => {
+  if (dinamica === 'planta' && !enlace.conectado()) {
+    evento('Para operar la planta de cubos, primero conecta el broker MQTT');
+    return;
+  }
   corriendo = !corriendo;
   $('#btn-correr').textContent = corriendo ? 'Pausar' : 'Iniciar';
-  evento(corriendo ? 'Simulación en marcha' : 'Simulación en pausa');
+  if (dinamica === 'planta') enlace.control(corriendo ? 'marcha' : 'pausa');
+  evento(`${dinamica === 'planta' ? 'Planta' : 'Simulación'} ${corriendo ? 'en marcha' : 'en pausa'}`);
 });
 $('#btn-reiniciar').addEventListener('click', () => {
-  sim.reiniciar();
+  if (dinamica === 'planta') { enlace.reiniciar(); obs.reiniciar(); } else sim.reiniciar();
   escena.limpiarProductos();
-  evento('Simulación reiniciada');
+  evento(dinamica === 'planta' ? 'Planta reiniciada: los cubos descartan sus productos' : 'Simulación reiniciada');
 });
 $('#btn-conectar').addEventListener('click', () => {
   if (enlace.conectado()) {
@@ -302,7 +313,8 @@ let ultimoPublicado = 0;
 function actualizarIndicadores(ahora) {
   if (ahora - ultimoKpi < 500) return;
   ultimoKpi = ahora;
-  const k = sim.indicadores();
+  const k = (dinamica === 'planta' ? obs : sim).indicadores();
+  $('#k-th-titulo').textContent = dinamica === 'planta' ? 'Throughput de la planta' : 'Throughput simulado';
   const pred = grafo?.valido ? predecir(grafo, params) : null;
   const listo = k.listo;
   const e = pred && listo && pred.th > 0 ? Math.abs(k.th - pred.th) / pred.th : NaN;
@@ -317,6 +329,7 @@ function actualizarIndicadores(ahora) {
   // Little necesita un periodo largo frente al tiempo en el sistema para que el sesgo inicial sea pequeño.
   $('#k-little').textContent = k.periodo >= Math.max(120, 6 * k.w) ? `${fmt(k.wipPromedio)} ≈ ${fmt(lw)}` : 'midiendo…';
   $('#k-t').textContent = `${fmt(k.t, 0)} s`;
+  $('#k-t-titulo').textContent = dinamica === 'planta' ? 'Tiempo en marcha' : 'Tiempo simulado';
   $('#k-wip').textContent = k.wip;
   $('#k-salidas').textContent = k.salidas;
   $('#k-rechazos').textContent = k.rechazos;
@@ -326,34 +339,21 @@ function actualizarIndicadores(ahora) {
     enlace.kpi({
       th: +(k.th * 60).toFixed(2), th_pred: pred ? +(pred.th * 60).toFixed(2) : null,
       e_th: Number.isFinite(e) ? +e.toFixed(3) : null, wip: +k.wipPromedio.toFixed(2), w: +k.w.toFixed(2),
-      rechazos: k.rechazos, salidas: k.salidas, cuello: pred ? pred.cuello.map((id) => ESTACIONES[id].type).join('+') : null,
+      rechazos: k.rechazos, salidas: k.salidas, fuente: dinamica, cuello: pred ? pred.cuello.map((id) => ESTACIONES[id].type).join('+') : null,
     });
   }
 }
 
-/* ---------- Estados hacia los cubos (solo modo gemelo) ---------- */
+/* ---------- Estado de cada estación ---------- */
 
 function estadosActuales() {
   const estados = new Map();
   for (const id of grafo.nodos.keys()) {
     if (!grafo.activos.has(id) || !grafo.valido) estados.set(id, 'CONFIG');
+    else if (dinamica === 'planta') estados.set(id, enLinea.get(id) ? obs.estadoDe(id) : 'STOP');
     else estados.set(id, corriendo ? sim.estadoDe(id) : 'STOP');
   }
   return estados;
-}
-
-function enviarEstados(estados, ahora) {
-  if (modo !== 'gemelo' || !enlace.conectado()) return;
-  const refrescar = ahora - ultimoRefresco > 3000;
-  if (refrescar) ultimoRefresco = ahora;
-  for (const id of ESTACIONES.map((e) => e.id)) {
-    if (!enLinea.get(id)) continue;
-    const estado = estados.get(id) ?? 'STOP'; // cubo en línea pero fuera de la matriz
-    if (refrescar || enviados.get(id) !== estado) {
-      enlace.estado(id, estado);
-      enviados.set(id, estado);
-    }
-  }
 }
 
 /* ---------- Bucle principal ---------- */
@@ -363,29 +363,44 @@ let anterior = performance.now();
 function cuadro(ahora) {
   const dt = Math.min(0.1, (ahora - anterior) / 1000);
   anterior = ahora;
-  if (corriendo) sim.paso(dt * Number(velocidad.value));
+  if (dinamica === 'planta') obs.paso(dt, corriendo);
+  else if (corriendo) sim.paso(dt * Number(velocidad.value));
   const estados = estadosActuales();
-  escena.actualizarProductos(sim.productos, dt);
+  escena.actualizarProductos(dinamica === 'planta' ? obs.productos : sim.productos, dt);
   escena.actualizarEstaciones({
-    estados, modoGemelo: modo === 'gemelo', enLinea: enlace.conectado() ? enLinea : null, activos: grafo.activos, seleccion, dt,
+    estados, modoGemelo: true, enLinea: enlace.conectado() ? enLinea : null, activos: grafo.activos, seleccion, dt,
   });
   for (const [id, estado] of estados) {
     const tag = document.querySelector(`[data-estado="${id}"]`);
     if (tag && tag.textContent !== estado) { tag.textContent = estado; tag.className = `estado ${estado}`; }
   }
-  enviarEstados(estados, ahora);
   actualizarIndicadores(ahora);
   escena.render();
   requestAnimationFrame(cuadro);
 }
 
+/* ---------- Fuente de la dinámica ---------- */
+
+function cambiarDinamica(nueva) {
+  dinamica = nueva;
+  guardar('gemelo:dinamica', dinamica);
+  $('#dinamica').value = dinamica;
+  velocidad.disabled = dinamica === 'planta'; // la planta corre en tiempo real
+  if (dinamica === 'simulacion') corriendo = false;
+  $('#btn-correr').textContent = corriendo ? 'Pausar' : 'Iniciar';
+  escena.limpiarProductos();
+  evento(dinamica === 'planta' ? 'Dinámica: los cubos ejecutan el proceso y el gemelo observa' : 'Dinámica: simulación en el gemelo (respaldo sin cubos)');
+}
+$('#dinamica').addEventListener('change', (e) => cambiarDinamica(e.target.value));
+
 /* ---------- Inicio ---------- */
 
 $('#url-broker').value = new URLSearchParams(location.search).get('broker') ?? leer('gemelo:broker', `ws://${location.hostname || 'localhost'}:9001`);
 cambiarModo('sombra', false);
+cambiarDinamica(dinamica);
 aplicarDisposicion(disposicion, 'manual');
 if (leer('gemelo:autoconectar', false) || new URLSearchParams(location.search).has('broker')) enlace.conectar($('#url-broker').value);
 requestAnimationFrame(cuadro);
 
 // Acceso desde la consola del navegador
-window.gemelo = { sim, params, get grafo() { return grafo; }, aplicarDisposicion, predecir: () => predecir(grafo, params) };
+window.gemelo = { sim, obs, params, get grafo() { return grafo; }, aplicarDisposicion, predecir: () => predecir(grafo, params) };

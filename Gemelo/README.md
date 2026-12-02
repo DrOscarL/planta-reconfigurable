@@ -33,17 +33,27 @@ py -3.10 ..\Herramientas\emulador_cubos.py --broker localhost --camara
 | Estaciones | Posición, conexión del cubo (punto verde o rojo), estado y parámetros. |
 | Grafo | Aristas, orden del flujo y problemas de la configuración. |
 
+## Dinámica: planta distribuida o simulación
+
+- **Planta de cubos (distribuida).** Cada cubo ejecuta su proceso y se pasa los productos con sus
+  vecinos. El gemelo **observa**: reconstruye los productos a partir de los eventos de los cubos,
+  toma el estado que cada cubo calcula y mide el throughput real. Iniciar, Pausar y Reiniciar se
+  envían a la planta (`planta/control`). Corre en tiempo real.
+- **Simulación en el gemelo.** Respaldo sin hardware: el gemelo simula la planta por sí mismo, con
+  la velocidad elegida. No mueve los cubos.
+
 ## Modos
 
-- **Sombra digital.** Lo físico actualiza lo digital de forma automática (topología desde la cámara,
-  presencia y parámetros desde los cubos). Nada vuelve a la planta: los LED muestran el color del tipo
-  y los parámetros son de solo lectura.
-- **Gemelo digital.** Además, lo digital actúa sobre lo físico: cada LED muestra el estado de su
-  estación (`RUN`, `WAIT`, `WARN`, `CONFIG`, `STOP`) y los parámetros editados se envían al cubo, que
-  los guarda y los confirma. El gemelo **solo aplica el valor cuando el cubo lo confirma**; si el cubo
-  no está conectado, el cambio queda solo en el gemelo y se indica en Eventos.
+- **Sombra digital.** Lo físico actualiza lo digital de forma automática: disposición desde la
+  cámara; presencia, parámetros, estados y productos desde los cubos. El gemelo no modifica la
+  planta: los parámetros son de solo lectura.
+- **Gemelo digital.** Además, lo digital actúa sobre lo físico: los parámetros editados se envían
+  al cubo, que los guarda y los confirma, y el botón Localizar hace destellar el cubo. El gemelo
+  **solo aplica el valor cuando el cubo lo confirma**; si el cubo no está conectado, el cambio queda
+  solo en el gemelo y se indica en Eventos.
 
-El modo se publica retenido en `planta/modo`, de modo que los cubos que se conectan tarde lo reciben.
+En ambos modos el LED de cada cubo muestra el estado que el propio cubo calcula. El modo se publica
+retenido en `planta/modo`, de modo que los cubos que se conectan tarde lo reciben.
 
 ## Reglas del proceso
 
@@ -59,6 +69,11 @@ Capacidad de cada estación (productos/s): Alimentación λ = 1/t<sub>a</sub>, T
 Mecanizado 1/t<sub>p</sub>, Inspección 1/t<sub>q</sub>, Empaquetado n/t<sub>k</sub>. El throughput máximo es
 el flujo máximo del grafo con capacidad en los nodos, multiplicado por (1 − p) por los rechazos. El
 corte mínimo identifica el cuello de botella; en paralelo, las capacidades se suman.
+
+Con la planta distribuida, la discrepancia e<sub>TH</sub> incluye además los efectos reales de la red
+(oferta y respuesta por MQTT, reintentos, relojes independientes). Con los valores por defecto la
+planta emulada entrega cerca de 20,4 productos/min frente a 21,6 del modelo; si se acortan mucho
+los tiempos de proceso, el peso de la comunicación crece y la discrepancia aumenta.
 
 La simulación mide el throughput en régimen (descarta los primeros 30 s y reinicia la medición en
 cada cambio de parámetro). Los tiempos de mecanizado siguen una distribución gamma con media t<sub>p</sub>
@@ -84,7 +99,8 @@ del modelo: esa diferencia es el objeto de estudio.
 | `src/estaciones.js` | Catálogo de las 8 estaciones, parámetros y disposición inicial |
 | `src/grafo.js` | Grafo desde la disposición, validación y orden topológico |
 | `src/modelo.js` | Capacidad, flujo máximo y cuello de botella |
-| `src/simulacion.js` | Simulación de productos virtuales e indicadores en régimen |
+| `src/simulacion.js` | Simulación de productos virtuales e indicadores en régimen (respaldo) |
+| `src/observador.js` | Reconstruye la planta distribuida desde los eventos de los cubos y mide sus indicadores |
 | `src/enlace.js` | Tópicos MQTT (ver `Integracion/CONTRATO_MQTT.md`) |
 | `src/equipos.js` | Modelo 3D de cada equipo (avatar virtual del cubo) y sus animaciones |
 | `src/escena.js` | Vista 3D: matriz, equipos, cintas y productos |

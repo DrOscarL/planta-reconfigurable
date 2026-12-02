@@ -1,7 +1,23 @@
 # Firmware de los cubos-estación
 
-Un solo programa para los ocho cubos (ESP32-C3 SuperMini + LED WS2811). Cada cubo se identifica
-por un ID de 0 a 7, que debe coincidir con el ID del AprilTag pegado en su tapa.
+Cada cubo es una unidad ciberfísica: **ejecuta el proceso de su estación** con sus propios
+parámetros y su propio reloj, intercambia productos virtuales con los cubos vecinos y decide su
+estado, que muestra en su LED. La cámara define quiénes son sus vecinos; el gemelo digital observa
+la planta y la compara con el modelo.
+
+El mismo programa contiene los ocho procesos (ESP32-C3 SuperMini + LED WS2811). Cada cubo se
+identifica por un ID de 0 a 7, que debe coincidir con el ID del AprilTag de su tapa, y ese ID
+decide qué proceso ejecuta.
+
+| Archivo (pestaña del IDE) | Contenido |
+|---|---|
+| `cubo_estacion.ino` | Programa principal: conexión, mensajes, LED y Monitor Serie |
+| `config.h` | Red WiFi, broker y LED (**editar antes de grabar**) |
+| `catalogo.h` | Las ocho estaciones: tipo, color, parámetros y salidas |
+| `cubo.h` | Identidad, parámetros en memoria no volátil y publicación |
+| `topologia.h` | Grafo calculado en el cubo a partir de la disposición de la cámara |
+| `procesos.h` | El proceso de cada estación (una sección por estación) |
+| `planta.h` | Oferta y respuesta de productos con los vecinos, y estado local |
 
 | ID | Estación | ID | Estación |
 |---|---|---|---|
@@ -33,13 +49,19 @@ También se puede fijar el ID en `config.h` con `CUBO_ID_FIJO` antes de grabar c
 ## Comportamiento
 
 - Al encender: LED blanco parpadeando mientras conecta a WiFi y MQTT.
-- **Modo sombra**: color fijo del tipo de estación. Publica su presencia y sus parámetros; ignora
-  los cambios que lleguen desde el gemelo.
-- **Modo gemelo**: el LED muestra el estado de su estación en el gemelo (`RUN` pulsando en su color,
-  `WAIT` amarillo tenue, `WARN` amarillo parpadeando, `CONFIG` ámbar rápido, `STOP` blanco muy tenue).
-  Acepta cambios de parámetros, los guarda en memoria no volátil y los confirma publicándolos.
-- **Localizar**: destellos blancos durante 3 s.
+- Con la topología y la orden de marcha (`planta/control`), el cubo procesa sus productos y los
+  ofrece a su sucesor, que los acepta solo si tiene espacio. Si nadie los recibe, el producto queda
+  bloqueado y tras 1,5 s el cubo pasa a `WARN`.
+- LED según el estado que **calcula el propio cubo**: `RUN` pulsando en el color de su tipo, `WAIT`
+  amarillo tenue, `WARN` amarillo parpadeando, `CONFIG` ámbar rápido (no está en un camino de
+  Alimentación a Salida), `STOP` color del tipo muy tenue (planta en pausa).
+- **Modo gemelo**: además acepta cambios de parámetros desde el gemelo, los guarda en memoria no
+  volátil y los confirma; y responde a **Localizar** con destellos blancos durante 3 s. En modo
+  sombra ignora ambos.
 - Si el cubo se apaga, el broker publica `offline` en su nombre (testamento MQTT) en unos 7 s.
+
+Comando `info` en el Monitor Serie: muestra tipo, modo, marcha, estado, productos dentro, capacidad
+y cantidad de sucesores (útil para comprobar que la topología llegó).
 
 Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 
@@ -59,3 +81,5 @@ Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 | Parpadeo blanco permanente | no conecta a la red o al broker: revisar `config.h` y que Mosquitto escuche en el puerto 1883 |
 | El gemelo muestra el cubo desconectado | ID distinto al del tag o broker diferente |
 | Los cambios de parámetros no se aplican | el sistema está en modo sombra |
+| LED ámbar rápido (`CONFIG`) | no llegó la topología, o el cubo está mal orientado y queda fuera del flujo |
+| Todo en `STOP` | la planta está en pausa: pulsar Iniciar en el gemelo |

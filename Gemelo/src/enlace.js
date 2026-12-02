@@ -12,7 +12,8 @@ export function crearEnlace(eventos) {
       connectTimeout: 4000,
     });
     cliente.on('connect', () => {
-      cliente.subscribe(['planta/topologia', 'planta/modo', 'planta/cubo/+/presencia', 'planta/cubo/+/info', 'planta/cubo/+/params']);
+      cliente.subscribe(['planta/topologia', 'planta/modo', 'planta/control', 'planta/cubo/+/presencia', 'planta/cubo/+/info',
+        'planta/cubo/+/params', 'planta/cubo/+/estado', 'planta/cubo/+/evento']);
       avisar('conexion', true);
     });
     cliente.on('close', () => avisar('conexion', false));
@@ -22,11 +23,14 @@ export function crearEnlace(eventos) {
       const json = () => { try { return JSON.parse(texto); } catch { return null; } };
       if (topico === 'planta/topologia') return avisar('topologia', json());
       if (topico === 'planta/modo') return avisar('modo', texto);
-      const m = topico.match(/^planta\/cubo\/(\d+)\/(presencia|info|params)$/);
+      if (topico === 'planta/control') return avisar('control', texto);
+      const m = topico.match(/^planta\/cubo\/(\d+)\/(presencia|info|params|estado|evento)$/);
       if (!m) return;
       const id = Number(m[1]);
       if (m[2] === 'presencia') avisar('presencia', id, texto === 'online');
       else if (m[2] === 'info') avisar('info', id, json());
+      else if (m[2] === 'estado') avisar('estadoCubo', id, json());
+      else if (m[2] === 'evento') avisar('evento', id, json());
       else avisar('params', id, json());
     });
   }
@@ -46,7 +50,8 @@ export function crearEnlace(eventos) {
     desconectar,
     conectado,
     modo: (m) => publicar('planta/modo', m, true),
-    estado: (id, e) => publicar(`planta/cubo/${id}/estado`, e),
+    control: (orden) => publicar('planta/control', orden, true),
+    reiniciar: () => publicar('planta/control/reiniciar', ''),
     configurar: (id, cambio) => publicar(`planta/cubo/${id}/config/set`, cambio),
     localizar: (id) => publicar(`planta/cubo/${id}/localizar`, ''),
     kpi: (datos) => publicar('planta/gemelo/kpi', datos),

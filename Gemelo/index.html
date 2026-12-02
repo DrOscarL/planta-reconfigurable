@@ -22,6 +22,13 @@
       <button class="modo" data-modo="gemelo">Gemelo digital</button>
     </div>
 
+    <label class="velocidad">Dinámica
+      <select id="dinamica">
+        <option value="planta">Planta de cubos (distribuida)</option>
+        <option value="simulacion">Simulación en el gemelo</option>
+      </select>
+    </label>
+
     <div class="grupo">
       <button id="btn-correr" class="primario">Iniciar</button>
       <button id="btn-reiniciar">Reiniciar</button>
@@ -72,13 +79,13 @@
       <section class="panel">
         <h2>Modelo frente a gemelo</h2>
         <div class="kpis">
-          <div class="kpi"><span>Throughput medido</span><b id="k-th">–</b><small id="k-th-nota">productos/min</small></div>
+          <div class="kpi"><span id="k-th-titulo">Throughput medido</span><b id="k-th">–</b><small id="k-th-nota">productos/min</small></div>
           <div class="kpi"><span>Throughput del modelo</span><b id="k-thp">–</b><small id="k-cuello">cuello de botella –</small></div>
           <div class="kpi"><span>Discrepancia e<sub>TH</sub></span><b id="k-e">–</b><small id="k-e-nota">|TH − TH<sub>modelo</sub>| / TH<sub>modelo</sub></small></div>
           <div class="kpi"><span>Ley de Little</span><b id="k-little">–</b><small>L medido frente a λ·W</small></div>
         </div>
         <div class="contadores">
-          <span>Tiempo simulado <b id="k-t">0 s</b></span>
+          <span id="k-t-titulo">Tiempo simulado</span> <b id="k-t">0 s</b>
           <span>En proceso <b id="k-wip">0</b></span>
           <span>Salidas <b id="k-salidas">0</b></span>
           <span>Rechazos <b id="k-rechazos">0</b></span>

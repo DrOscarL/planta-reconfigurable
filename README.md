@@ -9,10 +9,10 @@ matriz definen el proceso, y un gemelo digital lo simula y lo compara con un mod
 ## Contenido
 
 - **`Gemelo/`**: gemelo digital web (modos sombra y gemelo, 8 estaciones, mecanizado en paralelo, modelo de capacidad). Consulta su [README](Gemelo/README.md).
-- **`Firmware Cubo/`**: programa de los cubos-estación (ESP32-C3 + LED WS2811). Consulta su [README](Firmware%20Cubo/README.md).
+- **`Firmware Cubo/`**: programa de los cubos-estación (ESP32-C3 + LED WS2811); cada cubo ejecuta el proceso de su estación e intercambia productos virtuales con sus vecinos. Consulta su [README](Firmware%20Cubo/README.md).
 - **`Detector Tags/`**: detector de AprilTags con calibración de la matriz; con `--mqtt` publica la disposición. Consulta su [README](Detector%20Tags/README.md).
 - **`Integracion/`**: contrato de mensajes MQTT, configuración de Mosquitto y script de inicio de la demostración.
-- **`Herramientas/emulador_cubos.py`**: emula los ocho cubos y la cámara para probar sin hardware.
+- **`Herramientas/emulador_cubos.py`**: emula los ocho cubos (con la misma lógica distribuida del firmware) y la cámara, para probar sin hardware.
 - **`Dashboard/`**: prototipo web anterior (línea de cinco estaciones y celda de clasificación), sin cambios.
 - **Archivos CAD y GIF**: diseños de la torre alimentadora y registros de sus pruebas mecánicas.
 
@@ -28,7 +28,7 @@ Cámara + detector ──► Mosquitto ◄──► Gemelo web
 2. En el gemelo, **Conectar**.
 3. Encender los cubos (o `py -3.10 Herramientas/emulador_cubos.py --broker localhost --camara`).
 4. `cd "Detector Tags"` y `py -3.10 detector_apriltags.py --mqtt localhost`.
-5. Iniciar la simulación y alternar entre **Sombra digital** y **Gemelo digital**.
+5. Con la dinámica **Planta de cubos (distribuida)**, pulsar Iniciar: cada cubo ejecuta su proceso y el gemelo observa. Alternar entre **Sombra digital** y **Gemelo digital**.
 
 ## Requisitos principales
 
