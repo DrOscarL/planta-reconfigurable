@@ -42,7 +42,7 @@ bool aceptar(JsonDocument &d) {
   p.reintento = 0;
   p.bloqueadoDesde = 0;
   publicarEvento("entra", p);
-  if (cuboId == OUTPUT) {  // Estación 7 · Salida: el producto termina su recorrido
+  if (cuboId == OUTPUT_STATION) {  // Estación 7 · Salida: el producto termina su recorrido
     publicarEvento("completa", p, p.edad);
     ultimaSalida = millis();
     quitar(nProductos - 1);
@@ -123,7 +123,7 @@ const char *estadoLocal() {
     if (productos[i].bloqueadoDesde && ahora - productos[i].bloqueadoDesde > AVISO_BLOQUEO) return "WARN";
   switch (cuboId) {
     case FEEDER: return "RUN";
-    case OUTPUT: return ahora - ultimaSalida < 800 ? "RUN" : "WAIT";
+    case OUTPUT_STATION: return ahora - ultimaSalida < 800 ? "RUN" : "WAIT";
     case PACKING: return loteRestante > 0 ? "RUN" : "WAIT";
     default: return nProductos ? "RUN" : "WAIT";
   }

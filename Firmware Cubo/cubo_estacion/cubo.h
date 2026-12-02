@@ -4,14 +4,14 @@
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <Adafruit_NeoPixel.h>
 #include <Preferences.h>
 #include "config.h"
 #include "catalogo.h"
+#include "led.h"
 
-static const char *FW_VERSION = "2.0.0";
+static const char *FW_VERSION = "2.1.0";
 
-Adafruit_NeoPixel led(1, LED_PIN, LED_ORDEN + LED_VELOCIDAD);
+LedWs2811 led;
 #if MQTT_TLS
 WiFiClientSecure wifiClient;  // TLS sin validar el certificado del broker (setInsecure en setup)
 #else
@@ -71,6 +71,35 @@ int leerIdGuardado() {
 void guardarId(int id) {
   memoria.begin("cubo", false);
   memoria.putInt("id", id);
+  memoria.end();
+}
+
+// Pin y velocidad del LED: valen los de config.h salvo que se hayan cambiado por el Monitor Serie
+// (ledpin N, ledkhz N), así se corrige un cubo mal cableado sin volver a grabarlo.
+// GPIO usables de la SuperMini para el LED (se evitan 2, 8 y 9, que intervienen en el arranque, y 18/19, que son el USB).
+bool pinLedValido(int pin) {
+  for (int p : {0, 1, 3, 4, 5, 6, 7, 10, 20, 21})
+    if (p == pin) return true;
+  return false;
+}
+
+int leerPinLed() {
+  memoria.begin("cubo", true);
+  int pin = memoria.getInt("ledpin", LED_PIN);
+  memoria.end();
+  return pinLedValido(pin) ? pin : LED_PIN;
+}
+
+int leerKhzLed() {
+  memoria.begin("cubo", true);
+  int khz = memoria.getInt("ledkhz", LED_KHZ);
+  memoria.end();
+  return khz == 400 ? 400 : 800;
+}
+
+void guardarAjusteLed(const char *clave, int valor) {
+  memoria.begin("cubo", false);
+  memoria.putInt(clave, valor);
   memoria.end();
 }
 

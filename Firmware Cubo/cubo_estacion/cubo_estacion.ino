@@ -15,7 +15,7 @@
     planta.h      intercambio de productos con los vecinos y estado local
 
   Contrato de mensajes: Integracion/CONTRATO_MQTT.md (todos los tópicos cuelgan de PREFIJO)
-  Bibliotecas: PubSubClient, ArduinoJson 7, Adafruit NeoPixel. Placa "ESP32C3 Dev Module".
+  Bibliotecas: PubSubClient y ArduinoJson 7. Placa "ESP32C3 Dev Module".
   Monitor Serie (115200): "id 3" fija el ID, "reset" restaura parámetros, "info" muestra el estado.
 */
 #include "planta.h"
@@ -85,8 +85,23 @@ void conectarMqtt() {
 /* ---------- LED ---------- */
 
 void pintar(uint8_t r, uint8_t g, uint8_t b, float nivel = 1.0f) {
-  led.setPixelColor(0, led.Color(r * nivel, g * nivel, b * nivel));
-  led.show();
+  led.color(r * nivel, g * nivel, b * nivel);
+}
+
+// Rojo, verde, azul y blanco, para comprobar el cableado del LED sin depender de la red ni del ID.
+void pruebaLed() {
+  Serial.println("Prueba del LED: rojo, verde, azul y blanco");
+  const uint8_t colores[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
+  for (const auto &c : colores) {
+    pintar(c[0], c[1], c[2]);
+    delay(400);
+  }
+  pintar(0, 0, 0);
+}
+
+void iniciarLed() {
+  led.begin(leerPinLed(), leerKhzLed(), LED_ORDEN, LED_BRILLO);
+  Serial.printf("LED WS2811: GPIO %d · %d kHz · orden %s\n", led.pin(), led.khz(), LED_ORDEN);
 }
 
 void actualizarLed() {
@@ -120,6 +135,26 @@ void atenderSerie() {
       ESP.restart();
     }
     Serial.println("El ID debe estar entre 0 y 7");
+  } else if (linea == "led") {
+    pruebaLed();
+  } else if (linea.startsWith("ledpin ")) {
+    const int pin = linea.substring(7).toInt();
+    if (pinLedValido(pin)) {
+      guardarAjusteLed("ledpin", pin);
+      iniciarLed();
+      pruebaLed();
+    } else {
+      Serial.println("GPIO no valido. Usa 0, 1, 3, 4, 5, 6, 7, 10, 20 o 21");
+    }
+  } else if (linea.startsWith("ledkhz ")) {
+    const int khz = linea.substring(7).toInt();
+    if (khz == 400 || khz == 800) {
+      guardarAjusteLed("ledkhz", khz);
+      iniciarLed();
+      pruebaLed();
+    } else {
+      Serial.println("La velocidad debe ser 400 u 800");
+    }
   } else if (linea == "reset" && cuboId >= 0) {
     restaurarParametros();
     if (mqtt.connected()) publicarParametros();
@@ -136,10 +171,12 @@ void atenderSerie() {
 
 void setup() {
   Serial.begin(115200);
-  led.begin();
-  led.setBrightness(LED_BRILLO);
-  pintar(0, 0, 0);
   delay(500);
+  iniciarLed();
+#if LED_PRUEBA_ARRANQUE
+  pruebaLed();
+#endif
+  Serial.println("Comandos: id N · led · ledpin N · ledkhz 400|800 · info · reset");
 
   cuboId = CUBO_ID_FIJO >= 0 ? CUBO_ID_FIJO : leerIdGuardado();
   if (CUBO_ID_FIJO >= 0) guardarId(CUBO_ID_FIJO);

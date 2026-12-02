@@ -2,7 +2,7 @@
 // Debe coincidir con Integracion/CONTRATO_MQTT.md y con Gemelo/src/estaciones.js.
 #pragma once
 
-enum TipoEstacion { FEEDER, CONVEYOR, BUFFER, MACHINING_A, MACHINING_B, QUALITY, PACKING, OUTPUT };
+enum TipoEstacion { FEEDER, CONVEYOR, BUFFER, MACHINING_A, MACHINING_B, QUALITY, PACKING, OUTPUT_STATION };
 
 struct Param { const char *nombre; float defecto; float minimo; float maximo; };
 

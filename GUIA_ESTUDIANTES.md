@@ -32,10 +32,10 @@ El **frente** del cubo es el borde inferior del tag impreso: por ahí salen los 
 ## 2. Materiales por cubo
 
 - ESP32-C3 SuperMini
-- LED WS2811 (un píxel, 5 V)
-- Módulo fuente 3,3 V / 5 V
-- Batería de 9 V con interruptor
-- Resistencia de 330 Ω (220 a 470 Ω sirve)
+- LED en placa **WS2811 Breakout** (pines 5V, DI y GND; el lado DO no se usa)
+- Módulo fuente 3,3 V / 5 V con entrada DC (conector jack) e interruptor propio
+- Batería de 9 V con conector DC (plug) para el módulo fuente
+- Resistencia de 330 Ω (opcional; 220 a 470 Ω sirve)
 - Cables y caja impresa con su AprilTag en la tapa
 
 ## 3. Conexión
@@ -44,19 +44,25 @@ El **frente** del cubo es el borde inferior del tag impreso: por ahí salen los 
 
 | Desde | Hacia | Cable |
 |---|---|---|
-| Batería (+) | interruptor → VIN del módulo fuente | rojo |
-| Batería (−) | GND del módulo fuente | negro |
-| Módulo 5 V | pin **5V** del ESP32-C3 y **5V** del LED | rojo |
-| Módulo GND | pin **GND** del ESP32-C3 y **GND** del LED | negro |
-| ESP32-C3 **GPIO 4** | resistencia de 330 Ω → **DIN** del LED | datos |
+| Batería de 9 V (conector DC) | entrada **DC-IN** del módulo fuente | plug |
+| Módulo fuente **5V** | pin **5V** del ESP32-C3 y pin **5V** del LED | rojo |
+| Módulo fuente **GND** | pin **GND** del ESP32-C3 y pin **GND** del LED | negro |
+| ESP32-C3 pin **4** (GPIO 4) | (resistencia de 330 Ω, opcional →) pin **DI** del LED | naranja |
+
+El **3V3** del módulo fuente no se usa.
+
+**Cuidado con el pin de datos.** En el borde izquierdo de la SuperMini (con el USB-C arriba) los pines
+van en este orden: `5V`, `GND`, `3.3`, `4`, `3`, `2`, `1`, `0`. El cable naranja va al pin rotulado
+**4**, el que está *justo debajo* de `3.3`. El `3.3` es una salida de alimentación: si el dato se
+conecta ahí, el LED nunca responde.
 
 Precauciones:
 
 - **Tierra común**: el GND del ESP32-C3 y el del LED deben ir al mismo GND del módulo; sin eso el LED
   no responde o parpadea al azar.
-- **Antes de conectar el USB para grabar, apaga el interruptor de la batería.** Así no se juntan
-  las dos fuentes de 5 V.
-- Revisa la etiqueta del LED: si dice 12 V, necesita alimentarse con 12 V (el dato sigue igual).
+- **Antes de conectar el USB para grabar, apaga el interruptor del módulo fuente** (o desconecta el
+  plug de la batería). Así no se juntan las dos fuentes de 5 V.
+- Si tu LED es de otro tipo y su etiqueta dice 12 V, necesita alimentarse con 12 V (el dato sigue igual).
 - No uses los pines GPIO 2, 8 ni 9 para el LED: intervienen en el arranque de la placa.
 - Una batería de 9 V dura del orden de 3 a 5 horas con WiFi encendido. Para sesiones largas,
   alimenta el cubo por USB.
@@ -67,7 +73,8 @@ Precauciones:
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 2. **Herramientas → Placa → Gestor de placas**: instalar **esp32** (Espressif Systems).
 3. **Programa → Incluir biblioteca → Administrar bibliotecas**: instalar **PubSubClient**
-   (Nick O'Leary), **ArduinoJson** (versión 7, Benoit Blanchon) y **Adafruit NeoPixel**.
+   (Nick O'Leary) y **ArduinoJson** (versión 7, Benoit Blanchon). El LED lo maneja el propio
+   programa (`led.h`), no hace falta ninguna biblioteca más.
 4. Placa: **ESP32C3 Dev Module**. Activar **USB CDC On Boot: Enabled**.
 
 ## 5. Configurar y grabar
@@ -92,7 +99,9 @@ Precauciones:
 
 ## 6. Verificar el cubo
 
-Mira el LED en este orden:
+Al encender, el LED muestra **rojo, verde, azul y blanco** (casi 2 s). Eso prueba el LED sin
+necesitar red ni ID. Si no ves esos colores, ve a «Si el LED no responde». Después, mira el LED en
+este orden:
 
 | LED | Significa | Qué hacer |
 |---|---|---|
@@ -113,6 +122,27 @@ Cubo 3 (MACHINING_A) · sombra · pausa · estado STOP · productos 0/1 · suces
 
 `sucesores 1` indica que la disposición llegó y que el cubo sabe a quién entregar sus productos
 (el Almacén muestra 2; la Salida, 0).
+
+### Si el LED no responde
+
+Sigue estos pasos en orden y detente cuando el LED funcione:
+
+1. **Revisa el pin de datos.** El cable naranja debe ir al pin rotulado **4**, justo debajo de `3.3`
+   (paso 3). Revisa también `5V` y `GND` del LED y que el GND sea común.
+2. **Busca el pin y la velocidad que sí funcionan.** Graba `Firmware Cubo/prueba_led/prueba_led.ino`
+   y abre el Monitor Serie (115200). Recorre los pines y las velocidades (800 y 400 kHz) y, en cada
+   paso, pone rojo y luego blanco. Anota en qué línea del monitor se enciende el LED, por ejemplo
+   `GPIO 4 · 800 kHz`.
+3. **Aplica lo encontrado.** Con el programa completo ya grabado no hace falta volver a grabar:
+   escribe en el Monitor Serie `ledpin 4` y/o `ledkhz 400` (o `800`). El cubo lo guarda en su
+   memoria y repite la prueba de colores. El comando `led` repite la prueba cuando quieras.
+   Para dejarlo fijo en el programa, cambia `LED_PIN` y `LED_KHZ` en `config.h`.
+4. **Si no enciende en ningún pin ni velocidad**, el problema suele ser el voltaje: el WS2811
+   alimentado a 5 V espera un «1» de unos 3,5 V y el ESP32-C3 entrega 3,3 V. Pon un diodo de silicio
+   (1N4148 o 1N4007) en serie en el cable de 5V del LED, con la banda del diodo hacia el LED: baja la
+   alimentación a unos 4,4 V y el LED pasa a leer bien los 3,3 V.
+5. **Colores cambiados** (por ejemplo verde en lugar de rojo): cambia `LED_ORDEN` en `config.h`
+   a `"GRB"` o `"BRG"`.
 
 ## 7. Probar con el gemelo
 
@@ -152,10 +182,10 @@ Completar una fila por cubo:
 
 | Síntoma | Causa probable |
 |---|---|
-| No compila: falta `PubSubClient.h`, `ArduinoJson.h` o `Adafruit_NeoPixel.h` | falta instalar esa biblioteca (paso 4) |
+| No compila: falta `PubSubClient.h` o `ArduinoJson.h` | falta instalar esa biblioteca (paso 4) |
 | No aparece el puerto al subir | cable solo de carga, o mantener **BOOT** al conectar |
-| El LED no enciende | revisar GND común, GPIO 4 y la resistencia; probar `LED_VELOCIDAD` = `NEO_KHZ400` |
-| Colores cambiados (verde en lugar de rojo) | cambiar `LED_ORDEN` a `NEO_GRB` o `NEO_BRG` en `config.h` |
+| El LED no enciende | ver «Si el LED no responde» (paso 6): pin 4 (no 3.3), `prueba_led`, `ledpin` / `ledkhz`, diodo |
+| Colores cambiados (verde en lugar de rojo) | cambiar `LED_ORDEN` a `"GRB"` o `"BRG"` en `config.h` |
 | Blanco parpadeando siempre | red sin internet, clave errónea, o la red bloquea el puerto 8883 |
 | El gemelo muestra el cubo desconectado | ID distinto al del tag, o `PREFIJO` distinto al del gemelo |
 | Ámbar rápido con la planta armada | el cubo está mal orientado o no está alineado con su vecino |

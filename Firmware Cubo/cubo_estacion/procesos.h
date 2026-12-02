@@ -60,7 +60,7 @@ uint8_t capacidad() {
     case CONVEYOR: c = lroundf(param("cap")); break;  // productos en tránsito sobre la cinta
     case BUFFER: c = lroundf(param("K")); break;       // capacidad del almacén
     case PACKING: c = lroundf(param("n")); break;      // un lote
-    case OUTPUT: c = MAX_PRODUCTOS; break;
+    case OUTPUT_STATION: c = MAX_PRODUCTOS; break;
   }
   return constrain(c, 1, MAX_PRODUCTOS);
 }
@@ -117,7 +117,7 @@ void procesar(uint32_t dt) {
     }
 
     // Estación 7 · Salida: recibe y registra los productos al aceptarlos (planta.h).
-    case OUTPUT: break;
+    case OUTPUT_STATION: break;
 
     // Estaciones 1 a 5 · Transporte, Almacén, Mecanizado A y B, Inspección.
     default: {

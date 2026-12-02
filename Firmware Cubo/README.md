@@ -29,7 +29,8 @@ decide qué proceso ejecuta.
 ## Preparación (Arduino IDE)
 
 1. Instalar el soporte de placas **esp32** de Espressif (Gestor de placas).
-2. Instalar las bibliotecas **PubSubClient**, **ArduinoJson** (versión 7) y **Adafruit NeoPixel**.
+2. Instalar las bibliotecas **PubSubClient** y **ArduinoJson** (versión 7). El LED lo maneja
+   `cubo_estacion/led.h`; no hace falta Adafruit NeoPixel.
 3. Placa: `ESP32C3 Dev Module`. Activar `USB CDC On Boot: Enabled` para ver el Monitor Serie.
 4. Editar `cubo_estacion/config.h`: red WiFi (con salida a internet), broker y pin del LED. Por
    defecto los cubos usan el broker en la nube `broker.emqx.io` con TLS y el prefijo
@@ -74,11 +75,19 @@ Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 
 La guía paso a paso para estudiantes está en [`GUIA_ESTUDIANTES.md`](../GUIA_ESTUDIANTES.md).
 
-- Datos del WS2811 al GPIO definido en `LED_PIN` (por defecto GPIO 4), con una resistencia de
-  300 a 470 Ω en serie si es posible.
+- Datos del LED (pin `DI` del WS2811 Breakout) al GPIO definido en `LED_PIN` (por defecto GPIO 4, el
+  pin rotulado **4**, justo debajo de `3.3`), con una resistencia de 300 a 470 Ω en serie si se quiere.
 - Tierra común entre el ESP32-C3 y la alimentación del LED.
 - Si los colores salen cambiados (por ejemplo rojo en lugar de verde), cambiar `LED_ORDEN` a
-  `NEO_BRG` o `NEO_GRB`. Si el LED no responde, probar `LED_VELOCIDAD` = `NEO_KHZ400`.
+  `"GRB"` o `"BRG"`.
+- **Velocidad del LED.** `LED_KHZ` admite 800 (rápido) o 400 (WS2811 lento) y ahora es real: la
+  biblioteca Adafruit NeoPixel con el núcleo ESP32 3.x ignora `NEO_KHZ400` y siempre transmite a
+  800 kHz, por eso el programa usa su propio controlador (`led.h`, con el periférico RMT).
+- **Pruebas sin volver a grabar** (Monitor Serie, 115200): `led` repite la prueba rojo-verde-azul-blanco;
+  `ledpin N` cambia el GPIO del LED (0, 1, 3, 4, 5, 6, 7, 10, 20 o 21); `ledkhz 400|800` cambia la
+  velocidad. Los valores se guardan en la memoria del cubo. Al encender, el cubo ejecuta esta prueba
+  de colores salvo que `LED_PRUEBA_ARRANQUE` sea 0.
+- `prueba_led/prueba_led.ino` recorre todos los pines y velocidades para encontrar los que funcionan.
 
 ## Problemas frecuentes
 
