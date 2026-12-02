@@ -367,7 +367,7 @@ function cuadro(ahora) {
   const estados = estadosActuales();
   escena.actualizarProductos(sim.productos, dt);
   escena.actualizarEstaciones({
-    estados, modoGemelo: modo === 'gemelo', enLinea: enlace.conectado() ? enLinea : null, activos: grafo.activos, seleccion,
+    estados, modoGemelo: modo === 'gemelo', enLinea: enlace.conectado() ? enLinea : null, activos: grafo.activos, seleccion, dt,
   });
   for (const [id, estado] of estados) {
     const tag = document.querySelector(`[data-estado="${id}"]`);

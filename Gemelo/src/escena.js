@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ESTACIONES, MATRIZ } from './estaciones.js';
 import { frente } from './grafo.js';
+import { construirEquipo } from './equipos.js';
 
 const LED = {
   RUN: null, // color del tipo
@@ -25,7 +26,7 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
   const escena = new THREE.Scene();
   escena.background = new THREE.Color(0x0b0f14);
   const camara = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-  camara.position.set(0, 6.3, 5.6);
+  camara.position.set(0, 5.0, 6.0);
   const controles = new OrbitControls(camara, renderer.domElement);
   controles.target.set(0, 0, 0.3);
   controles.enableDamping = true;
@@ -55,9 +56,9 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
   const grupoProductos = new THREE.Group();
   escena.add(grupoProductos);
 
-  let vistas = new Map(); // id → { caja, led, ledMat, cajaMat, pos }
+  let vistas = new Map(); // id → { equipo, originales, pos, def }
   const vistasProducto = new Map(); // id producto → mesh
-  const geoProducto = new THREE.BoxGeometry(0.13, 0.13, 0.13);
+  const geoProducto = new THREE.BoxGeometry(0.11, 0.11, 0.11);
 
   function etiqueta(texto, color) {
     const lienzo = document.createElement('canvas');
@@ -88,94 +89,106 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
     }
   }
 
-  // Dibuja estaciones y aristas. `presentes`: Set de IDs con cubo en línea (null = sin MQTT).
+  // Dibuja los equipos (avatares virtuales de cada cubo) y las cintas del grafo.
   function dibujar(grafo) {
     limpiar(grupoPlanta);
     vistas = new Map();
     for (const [id, nodo] of grafo.nodos) {
       const def = ESTACIONES[id];
       const pos = celdaAMundo(nodo.row, nodo.col);
-      const grupo = new THREE.Group();
-      grupo.position.copy(pos);
-
-      const cajaMat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.55, metalness: 0.05, transparent: true });
-      const caja = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.34, 0.74), cajaMat);
-      caja.position.y = 0.17;
-      caja.userData.estacion = id;
-      grupo.add(caja);
-
-      // Flecha del frente sobre la tapa
       const [fr, fc] = frente(nodo.rotation);
-      const flecha = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.22, 3),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x333333 }),
-      );
-      flecha.rotation.x = Math.PI / 2;
-      flecha.rotation.z = -Math.atan2(fc, fr);
-      flecha.position.set(fc * 0.24, 0.36, fr * 0.24);
-      grupo.add(flecha);
 
-      // LED (espejo del LED del cubo físico)
-      const ledMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: def.color, emissiveIntensity: 0.8 });
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 12), ledMat);
-      led.position.y = 0.4;
-      grupo.add(led);
+      // Huella del cubo físico en la matriz: placa con la marca de su frente.
+      const huella = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.012, 0.92), new THREE.MeshStandardMaterial({ color: 0x1b232c, roughness: 0.95 }));
+      huella.position.set(pos.x, 0.006, pos.z);
+      grupoPlanta.add(huella);
+      const marca = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.014, 0.03), new THREE.MeshBasicMaterial({ color: def.color }));
+      marca.position.set(pos.x + fc * 0.445, 0.008, pos.z + fr * 0.445);
+      marca.rotation.y = Math.atan2(fc, fr); // perpendicular al frente, en el borde de salida
+      grupoPlanta.add(marca);
+
+      const equipo = construirEquipo(def.type, def.color);
+      equipo.grupo.position.copy(pos);
+      equipo.grupo.rotation.y = Math.atan2(fc, fr); // el +z local (salida del equipo) apunta al frente del cubo
+      equipo.grupo.traverse((o) => { o.userData.estacion = id; });
+      grupoPlanta.add(equipo.grupo);
+      equipo.grupo.updateMatrixWorld(true);
 
       const texto = etiqueta(def.nombre, `#${def.color.toString(16).padStart(6, '0')}`);
-      texto.position.y = 0.78;
-      grupo.add(texto);
+      texto.position.set(pos.x, 1.12, pos.z);
+      grupoPlanta.add(texto);
 
-      grupoPlanta.add(grupo);
-      vistas.set(id, { caja, cajaMat, ledMat, pos, def });
+      const originales = equipo.materiales.map((m) => ({ m, transparent: m.transparent, opacity: m.opacity }));
+      vistas.set(id, { equipo, originales, pos, def, apagado: null, inactivo: null });
     }
 
-    // Cintas: una tira por arista, con una flecha en el medio
-    const matCinta = new THREE.MeshStandardMaterial({ color: 0x3a4554, roughness: 0.8 });
+    // Cintas entre equipos: lecho oscuro con barandas y una flecha en el medio.
+    const matCinta = new THREE.MeshStandardMaterial({ color: 0x1d232a, roughness: 0.9 });
+    const matBaranda = new THREE.MeshStandardMaterial({ color: 0x6c7880 });
     const matFlecha = new THREE.MeshStandardMaterial({ color: 0x9fb3c8, emissive: 0x223040 });
     for (const [a, b] of grafo.aristas) {
       const pa = vistas.get(a).pos;
       const pb = vistas.get(b).pos;
       const largo = pa.distanceTo(pb);
       const angulo = Math.atan2(pb.x - pa.x, pb.z - pa.z);
-      const cinta = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, largo), matCinta.clone());
-      cinta.position.set((pa.x + pb.x) / 2, 0.02, (pa.z + pb.z) / 2);
-      cinta.rotation.y = angulo;
-      grupoPlanta.add(cinta);
-      const flecha = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 3), matFlecha.clone());
+      const tramo = new THREE.Group();
+      tramo.position.set((pa.x + pb.x) / 2, 0, (pa.z + pb.z) / 2);
+      tramo.rotation.y = angulo;
+      const lecho = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, largo), matCinta);
+      lecho.position.y = 0.1;
+      tramo.add(lecho);
+      for (const lado of [-0.12, 0.12]) {
+        const baranda = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, largo), matBaranda);
+        baranda.position.set(lado, 0.12, 0);
+        tramo.add(baranda);
+      }
+      const flecha = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 3), matFlecha);
       flecha.rotation.x = Math.PI / 2;
-      flecha.rotation.z = -angulo;
-      flecha.position.set((pa.x + pb.x) / 2, 0.06, (pa.z + pb.z) / 2);
-      grupoPlanta.add(flecha);
+      flecha.position.y = 0.13;
+      tramo.add(flecha);
+      grupoPlanta.add(tramo);
     }
   }
 
-  // estados: Map id → estado · modoGemelo: si false, los LED muestran el color del tipo
+  // estados: Map id → estado · modoGemelo: si false, las balizas muestran el color del tipo
   // enLinea: Map id → bool (o null si no hay conexión MQTT) · activos: Set de IDs en el flujo
-  function actualizarEstaciones({ estados, modoGemelo, enLinea, activos, seleccion }) {
+  function actualizarEstaciones({ estados, modoGemelo, enLinea, activos, seleccion, dt = 0 }) {
     const ahora = performance.now() / 1000;
     for (const [id, v] of vistas) {
       const estado = estados.get(id) ?? 'STOP';
       const conectado = enLinea ? enLinea.get(id) === true : true;
-      v.cajaMat.opacity = conectado ? 1 : 0.35;
-      v.cajaMat.emissive.setHex(seleccion === id ? 0x334455 : 0x000000);
-      if (!activos.has(id)) v.cajaMat.color.setHex(0x4a525c);
-      else v.cajaMat.color.setHex(v.def.color);
+      if (v.apagado !== !conectado) {
+        v.apagado = !conectado;
+        for (const o of v.originales) {
+          o.m.transparent = v.apagado ? true : o.transparent;
+          o.m.opacity = v.apagado ? Math.min(o.opacity, 0.3) : o.opacity;
+          o.m.needsUpdate = true;
+        }
+      }
+      const inactivo = !activos.has(id);
+      if (v.inactivo !== inactivo) {
+        v.inactivo = inactivo;
+        v.equipo.acento.color.setHex(inactivo ? 0x4a525c : v.def.color);
+        v.equipo.acento.emissive.setHex(inactivo ? 0x000000 : v.def.color);
+      }
+      v.equipo.acento.emissiveIntensity = seleccion === id ? 0.6 : 0.12;
 
       let color = v.def.color;
-      let intensidad = 0.55;
+      let intensidad = 0.7;
       if (modoGemelo) {
         color = LED[estado] ?? v.def.color;
         const parpadeo = Math.floor(ahora * 4) % 2 === 0;
-        if (estado === 'RUN') intensidad = 0.5 + 0.5 * Math.sin(ahora * 6);
-        else if (estado === 'WAIT') intensidad = 0.25;
-        else if (estado === 'WARN' || estado === 'FAULT') intensidad = parpadeo ? 1.2 : 0.05;
-        else if (estado === 'CONFIG') intensidad = Math.floor(ahora * 10) % 2 ? 1.2 : 0.05;
-        else if (estado === 'STOP') intensidad = 0.2;
+        if (estado === 'RUN') intensidad = 0.6 + 0.6 * Math.sin(ahora * 6);
+        else if (estado === 'WAIT') intensidad = 0.35;
+        else if (estado === 'WARN' || estado === 'FAULT') intensidad = parpadeo ? 1.6 : 0.05;
+        else if (estado === 'CONFIG') intensidad = Math.floor(ahora * 10) % 2 ? 1.6 : 0.05;
+        else if (estado === 'STOP') intensidad = 0.25;
         if (color === null) color = v.def.color;
       }
       if (!conectado) intensidad = 0.02;
-      v.ledMat.emissive.setHex(color);
-      v.ledMat.emissiveIntensity = intensidad;
+      v.equipo.baliza.emissive.setHex(color);
+      v.equipo.baliza.emissiveIntensity = intensidad;
+      v.equipo.animar(estado, ahora, dt);
     }
   }
 
@@ -189,7 +202,8 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
       vivos.add(pr.id);
       const k = ocupacion.get(pr.estacion) ?? 0;
       ocupacion.set(pr.estacion, k + 1);
-      const objetivo = v.pos.clone().add(new THREE.Vector3(((k % 3) - 1) * 0.17, 0.43 + Math.floor(k / 9) * 0.15, ((Math.floor(k / 3) % 3) - 1) * 0.17));
+      const total = productos.filter((x) => x.estacion === pr.estacion).length;
+      const objetivo = v.equipo.grupo.localToWorld(v.equipo.puestos(k, total));
       let malla = vistasProducto.get(pr.id);
       if (!malla) {
         malla = new THREE.Mesh(geoProducto, new THREE.MeshStandardMaterial({ color: ETAPA.crudo, roughness: 0.4 }));
@@ -220,7 +234,7 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
     if (!inicioClic || Math.hypot(e.clientX - inicioClic[0], e.clientY - inicioClic[1]) > 5) return;
     const r = renderer.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camara);
-    const golpe = raycaster.intersectObjects([...vistas.values()].map((v) => v.caja))[0];
+    const golpe = raycaster.intersectObjects([...vistas.values()].map((v) => v.equipo.grupo), true)[0];
     alSeleccionar(golpe ? golpe.object.userData.estacion : null);
   });
 

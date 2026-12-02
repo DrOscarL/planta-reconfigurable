@@ -28,7 +28,7 @@ py -3.10 ..\Herramientas\emulador_cubos.py --broker localhost --camara
 
 | Zona | Contenido |
 |---|---|
-| Vista 3D | Matriz, cubos con la flecha de su frente, cintas del grafo y productos (color según su etapa). La esfera de cada cubo replica su LED. |
+| Vista 3D | Cada cubo aparece como el equipo del proceso que representa: tolva, cinta, estantería, centro de mecanizado, pórtico de inspección, encajonadora y despacho. Bajo cada equipo queda la huella del cubo con una franja de color en su frente; la luz de su torre de señalización replica el LED del cubo físico. Las cintas siguen el grafo y los productos cambian de color según su etapa. |
 | Modelo frente a gemelo | Throughput medido en régimen, throughput del modelo, cuello de botella, discrepancia e<sub>TH</sub> y verificación de la ley de Little (L ≈ λ·W). |
 | Estaciones | Posición, conexión del cubo (punto verde o rojo), estado y parámetros. |
 | Grafo | Aristas, orden del flujo y problemas de la configuración. |
@@ -86,7 +86,8 @@ del modelo: esa diferencia es el objeto de estudio.
 | `src/modelo.js` | Capacidad, flujo máximo y cuello de botella |
 | `src/simulacion.js` | Simulación de productos virtuales e indicadores en régimen |
 | `src/enlace.js` | Tópicos MQTT (ver `Integracion/CONTRATO_MQTT.md`) |
-| `src/escena.js` | Vista 3D |
+| `src/equipos.js` | Modelo 3D de cada equipo (avatar virtual del cubo) y sus animaciones |
+| `src/escena.js` | Vista 3D: matriz, equipos, cintas y productos |
 | `src/main.js` | Interfaz y unión de todo lo anterior |
 | `pruebas/pruebas.mjs` | Pruebas sin navegador: `node pruebas/pruebas.mjs` |
 
