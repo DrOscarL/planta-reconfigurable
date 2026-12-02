@@ -6,23 +6,47 @@ compara lo que ocurre con lo que predice el modelo matemático de capacidad.
 
 Funciona sin internet: Three.js y mqtt.js están incluidos en `vendor/`.
 
-## Puesta en marcha (Windows)
+## Acceso por la web
 
-1. Instalar Mosquitto (<https://mosquitto.org/download/>) y Python 3.10.
-2. Doble clic en `Integracion/iniciar_demo.bat`. Levanta el broker con `Integracion/mosquitto.conf`,
-   un servidor web en el puerto 8000 y abre el navegador.
-3. En la página, pulsar **Conectar** (broker `ws://localhost:9001`).
-4. Encender los cubos, o en su lugar ejecutar el emulador (ver abajo).
-5. Ejecutar el detector con `--mqtt localhost` para que la cámara publique la disposición.
+El gemelo se publica con GitHub Pages y se conecta a un broker MQTT en la nube, de modo que la
+planta (cubos, cámara y detector en el laboratorio) se observa y se opera desde cualquier lugar:
 
-Sin cubos ni cámara la página también funciona: usa los parámetros por defecto y la
-**Disposición manual** (panel inferior).
+**https://droscarl.github.io/planta-reconfigurable/**
+
+| Campo de la barra superior | Valor por defecto | Nota |
+|---|---|---|
+| Broker | `wss://broker.emqx.io:8084/mqtt` | broker público de EMQX, sin cuenta |
+| Prefijo | `droscarl/planta` | raíz de los tópicos; la misma en cubos, detector y emulador |
+| Usuario y clave | vacíos | solo si el broker los pide; la clave no se guarda en el navegador |
+
+También se pueden fijar desde la dirección, por ejemplo
+`…/Gemelo/?broker=wss://broker.emqx.io:8084/mqtt&prefijo=droscarl/planta`, lo que sirve para
+compartir un enlace que conecta solo.
+
+**Sobre el broker público.** Funciona sin registrarse, pero cualquiera que conozca el prefijo
+puede leer y enviar mensajes. Para la demostración basta; para el curso conviene un broker propio
+con usuario y clave (HiveMQ Cloud o EMQX Cloud tienen planes gratuitos). En ese caso se cambian el
+broker y las credenciales en `Firmware Cubo/cubo_estacion/config.h`, en el gemelo y en los
+argumentos del detector y del emulador.
+
+### Activar GitHub Pages (una sola vez)
+
+En el repositorio: **Settings → Pages → Build and deployment → Source: Deploy from a branch →
+Branch: `main` / `(root)` → Save**. Al cabo de un minuto la página queda publicada.
+
+### Sin hardware
 
 ```powershell
-# Emulador de los 8 cubos y de la cámara (para probar sin hardware)
 py -3.10 -m pip install paho-mqtt
-py -3.10 ..\Herramientas\emulador_cubos.py --broker localhost --camara
+py -3.10 Herramientas\emulador_cubos.py --camara        # 8 cubos emulados + disposición inicial
+py -3.10 Herramientas\emulador_cubos.py --ids 1 2 3 4 5 6 7   # todos menos el cubo 0, que es real
 ```
+
+### Modo local (sin internet, respaldo)
+
+`Integracion/iniciar_demo.bat` levanta Mosquitto y un servidor web en el notebook. En ese caso:
+broker `ws://localhost:9001` en el gemelo; `MQTT_HOST` = IP del notebook, `MQTT_PORT` = 1883 y
+`MQTT_TLS` = 0 en `config.h`; y `--mqtt mqtt://localhost:1883` en el detector y el emulador.
 
 ## Qué muestra
 

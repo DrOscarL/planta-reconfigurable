@@ -1,6 +1,6 @@
 // Intercambio de productos con los cubos vecinos (oferta y respuesta) y estado local.
-//   cubo i → planta/cubo/j/oferta     {"de":i,"pid":"..","edad":ms,"etapa":".."}
-//   cubo j → planta/cubo/i/respuesta  {"de":j,"pid":"..","ok":true|false}
+//   cubo i → {raiz}/cubo/j/oferta     {"de":i,"pid":"..","edad":ms,"etapa":".."}
+//   cubo j → {raiz}/cubo/i/respuesta  {"de":j,"pid":"..","ok":true|false}
 #pragma once
 #include "procesos.h"
 
@@ -58,7 +58,7 @@ void alRecibirOferta(const String &json) {
   r["de"] = cuboId;
   r["pid"] = d["pid"];
   r["ok"] = ok;
-  publicarJson("planta/cubo/" + String((int)(d["de"] | 0)) + "/respuesta", r);
+  publicarJson(raiz + "/cubo/" + String((int)(d["de"] | 0)) + "/respuesta", r);
 }
 
 void alRecibirRespuesta(const String &json) {
@@ -105,7 +105,7 @@ void ofrecer() {
     doc["pid"] = p.pid;
     doc["etapa"] = p.etapa;
     doc["edad"] = p.edad + (ahora - p.entrada);
-    publicarJson("planta/cubo/" + String(destino) + "/oferta", doc);
+    publicarJson(raiz + "/cubo/" + String(destino) + "/oferta", doc);
     p.ofertado = true;
     p.destino = destino;
     p.tOferta = ahora;

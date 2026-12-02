@@ -124,10 +124,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--filas", type=int, default=GRID_ROWS, help="Filas de la matriz al calibrar")
     parser.add_argument(
         "--mqtt",
-        metavar="HOST",
-        help="Publica la disposicion en el broker MQTT indicado (por ejemplo --mqtt localhost)",
+        metavar="BROKER",
+        nargs="?",
+        const="mqtts://broker.emqx.io:8883",
+        help="Publica la disposicion por MQTT. Sin valor usa mqtts://broker.emqx.io:8883; "
+        "tambien acepta mqtt://localhost:1883",
     )
-    parser.add_argument("--mqtt-port", type=int, default=1883, help="Puerto del broker MQTT")
+    parser.add_argument("--usuario", default="", help="Usuario del broker MQTT (si lo pide)")
+    parser.add_argument("--clave", default="", help="Clave del broker MQTT")
+    parser.add_argument("--prefijo", default="droscarl/planta", help="Raiz de los topicos (igual que en cubos y gemelo)")
     return parser.parse_args()
 
 
@@ -344,8 +349,8 @@ def main() -> int:
 
     publisher = None
     if args.mqtt:
-        publisher = PublicadorTopologia(args.mqtt, args.mqtt_port)
-        print(f"Publicando la disposicion en mqtt://{args.mqtt}:{args.mqtt_port}/planta/topologia")
+        publisher = PublicadorTopologia(args.mqtt, args.usuario, args.clave, args.prefijo)
+        print(f"Publicando la disposicion en {args.mqtt} -> {publisher.topico}")
 
     calibration = MatrixCalibration.load()
     if args.calibrar or calibration is None:

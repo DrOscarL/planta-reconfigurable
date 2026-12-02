@@ -34,7 +34,8 @@ button.primario { background: var(--acento); border-color: var(--acento); color:
 .grupo { display: flex; align-items: center; gap: 6px; }
 .modo.activo { background: #1f3550; border-color: var(--acento); color: #fff; }
 .velocidad { display: flex; align-items: center; gap: 6px; color: var(--sutil); font-size: 0.85rem; }
-.conexion input { width: 190px; }
+.conexion input { width: 230px; }
+.conexion input.corto { width: 118px; }
 .pill { font-size: 0.78rem; padding: 4px 9px; border-radius: 999px; background: #2a1d1d; color: #ff9c9c; }
 .pill.ok { background: #11301f; color: #7ff0b0; }
 

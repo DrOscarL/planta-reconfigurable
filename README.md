@@ -16,23 +16,27 @@ matriz definen el proceso, y un gemelo digital lo simula y lo compara con un mod
 - **`Dashboard/`**: prototipo web anterior (línea de cinco estaciones y celda de clasificación), sin cambios.
 - **Archivos CAD y GIF**: diseños de la torre alimentadora y registros de sus pruebas mecánicas.
 
-## Demostración rápida
+## Demostración
+
+**Gemelo en la web:** https://droscarl.github.io/planta-reconfigurable/
 
 ```
-Cámara + detector ──► Mosquitto ◄──► Gemelo web
-                          ▲
-                          └────────► 8 cubos (LED)
+Cámara + detector ─┐                         ┌─ Gemelo web (cualquier navegador)
+                   ├──► Broker MQTT en la nube ◄┤
+8 cubos (ESP32-C3) ─┘    (TLS, prefijo droscarl/planta)
 ```
 
-1. `Integracion/iniciar_demo.bat` (broker, servidor web y navegador).
-2. En el gemelo, **Conectar**.
-3. Encender los cubos (o `py -3.10 Herramientas/emulador_cubos.py --broker localhost --camara`).
-4. `cd "Detector Tags"` y `py -3.10 detector_apriltags.py --mqtt localhost`.
-5. Con la dinámica **Planta de cubos (distribuida)**, pulsar Iniciar: cada cubo ejecuta su proceso y el gemelo observa. Alternar entre **Sombra digital** y **Gemelo digital**.
+1. Grabar los cubos con la red WiFi del laboratorio en `Firmware Cubo/cubo_estacion/config.h`.
+2. En el notebook de la cámara: `cd "Detector Tags"` y `py -3.10 detector_apriltags.py --mqtt`.
+3. Abrir el gemelo, pulsar **Conectar** y, con la dinámica **Planta de cubos (distribuida)**,
+   pulsar **Iniciar**. Alternar entre **Sombra digital** y **Gemelo digital**.
+
+Sin hardware: `py -3.10 Herramientas/emulador_cubos.py --camara`. Sin internet: ver
+"Modo local" en el [README del gemelo](Gemelo/README.md).
 
 ## Requisitos principales
 
-- Windows con Python 3.10 y Mosquitto.
-- Navegador moderno (el gemelo no necesita internet).
+- Windows con Python 3.10 para el detector (Mosquitto solo para el modo local).
+- Navegador moderno.
 - Arduino IDE con soporte ESP32 para grabar los cubos.
 - Autodesk Fusion para editar los archivos `.f3d`.

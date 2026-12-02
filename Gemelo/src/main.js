@@ -238,11 +238,20 @@ $('#btn-conectar').addEventListener('click', () => {
     renderEstaciones();
     return;
   }
-  const url = $('#url-broker').value.trim();
-  guardar('gemelo:broker', url);
+  guardar('gemelo:conexion', opcionesConexion());
   guardar('gemelo:autoconectar', true);
-  enlace.conectar(url);
+  conectarBroker();
 });
+
+function opcionesConexion() {
+  // La clave no se guarda en el navegador.
+  return { url: $('#url-broker').value.trim(), prefijo: $('#prefijo').value.trim() || 'droscarl/planta', usuario: $('#usuario').value.trim() };
+}
+function conectarBroker() {
+  const o = opcionesConexion();
+  enlace.conectar(o.url, { prefijo: o.prefijo, usuario: o.usuario, clave: $('#clave').value });
+  evento(`Conectando a ${o.url} (prefijo ${o.prefijo})…`);
+}
 
 /* ---------- Editor manual ---------- */
 
@@ -395,11 +404,16 @@ $('#dinamica').addEventListener('change', (e) => cambiarDinamica(e.target.value)
 
 /* ---------- Inicio ---------- */
 
-$('#url-broker').value = new URLSearchParams(location.search).get('broker') ?? leer('gemelo:broker', `ws://${location.hostname || 'localhost'}:9001`);
+// Conexión: parámetros de la URL (?broker=&prefijo=&usuario=) o la última usada en este navegador.
+const consulta = new URLSearchParams(location.search);
+const previa = leer('gemelo:conexion', {});
+$('#url-broker').value = consulta.get('broker') ?? previa.url ?? 'wss://broker.emqx.io:8084/mqtt';
+$('#prefijo').value = consulta.get('prefijo') ?? previa.prefijo ?? 'droscarl/planta';
+$('#usuario').value = consulta.get('usuario') ?? previa.usuario ?? '';
 cambiarModo('sombra', false);
 cambiarDinamica(dinamica);
 aplicarDisposicion(disposicion, 'manual');
-if (leer('gemelo:autoconectar', false) || new URLSearchParams(location.search).has('broker')) enlace.conectar($('#url-broker').value);
+if (leer('gemelo:autoconectar', false) || consulta.has('broker')) conectarBroker();
 requestAnimationFrame(cuadro);
 
 // Acceso desde la consola del navegador

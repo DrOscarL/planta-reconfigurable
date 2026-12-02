@@ -41,7 +41,10 @@
 
     <div class="grupo conexion">
       <span id="pill-mqtt" class="pill">MQTT desconectado</span>
-      <input id="url-broker" value="ws://localhost:9001" spellcheck="false" aria-label="Dirección del broker">
+      <input id="url-broker" value="wss://broker.emqx.io:8084/mqtt" spellcheck="false" aria-label="Dirección del broker" title="Broker MQTT (wss:// en la web, ws://localhost:9001 en red local)">
+      <input id="prefijo" class="corto" value="droscarl/planta" spellcheck="false" aria-label="Prefijo de tópicos" title="Raíz de los tópicos: la misma de los cubos y el detector">
+      <input id="usuario" class="corto" placeholder="usuario" autocomplete="username" aria-label="Usuario del broker" title="Solo si el broker lo pide">
+      <input id="clave" class="corto" type="password" placeholder="clave" autocomplete="current-password" aria-label="Clave del broker">
       <button id="btn-conectar">Conectar</button>
     </div>
   </header>

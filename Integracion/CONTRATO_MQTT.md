@@ -10,8 +10,11 @@ nuevo (por ejemplo PLCnext) debe respetar estos tópicos y formatos.
                                          Gemelo web  ── control, modo, config/set, localizar ──┘
 ```
 
-- **Broker**: Mosquitto en el notebook de la demostración. Puerto `1883` (TCP) para el
-  detector y los cubos, y `9001` (WebSocket) para el navegador. Ver `mosquitto.conf`.
+- **Broker**: por defecto en la nube, `broker.emqx.io`, con TLS: puerto `8883` para cubos,
+  detector y emulador, y `wss://broker.emqx.io:8084/mqtt` para el navegador. Como respaldo sin
+  internet, Mosquitto en el notebook (`1883` y `ws://…:9001`, ver `mosquitto.conf`).
+- **Prefijo**: todos los tópicos cuelgan de una raíz común, por defecto `droscarl/planta`. En este
+  documento se escribe `planta/…` por brevedad: el tópico real es `droscarl/planta/…`.
 - **Codificación**: texto UTF-8. Los mensajes con estructura son JSON.
 - **Índices**: fila y columna parten en 0. La celda (0, 0) es la esquina superior izquierda.
 

@@ -31,7 +31,10 @@ decide qué proceso ejecuta.
 1. Instalar el soporte de placas **esp32** de Espressif (Gestor de placas).
 2. Instalar las bibliotecas **PubSubClient**, **ArduinoJson** (versión 7) y **Adafruit NeoPixel**.
 3. Placa: `ESP32C3 Dev Module`. Activar `USB CDC On Boot: Enabled` para ver el Monitor Serie.
-4. Editar `cubo_estacion/config.h`: red WiFi, IP del notebook con Mosquitto y pin del LED.
+4. Editar `cubo_estacion/config.h`: red WiFi (con salida a internet), broker y pin del LED. Por
+   defecto los cubos usan el broker en la nube `broker.emqx.io` con TLS y el prefijo
+   `droscarl/planta`, los mismos del gemelo web y del detector. Para el modo local sin internet:
+   `MQTT_HOST` = IP del notebook, `MQTT_PORT` = 1883, `MQTT_TLS` = 0.
 
 ## Grabar los ocho cubos
 
@@ -58,7 +61,7 @@ También se puede fijar el ID en `config.h` con `CUBO_ID_FIJO` antes de grabar c
 - **Modo gemelo**: además acepta cambios de parámetros desde el gemelo, los guarda en memoria no
   volátil y los confirma; y responde a **Localizar** con destellos blancos durante 3 s. En modo
   sombra ignora ambos.
-- Si el cubo se apaga, el broker publica `offline` en su nombre (testamento MQTT) en unos 7 s.
+- Si el cubo se apaga, el broker publica `offline` en su nombre (testamento MQTT) en unos 20 s.
 
 Comando `info` en el Monitor Serie: muestra tipo, modo, marcha, estado, productos dentro, capacidad
 y cantidad de sucesores (útil para comprobar que la topología llegó).
@@ -78,8 +81,8 @@ Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 | Síntoma | Causa probable |
 |---|---|
 | Parpadeo rojo al encender | el cubo no tiene ID: escribir `id N` en el Monitor Serie |
-| Parpadeo blanco permanente | no conecta a la red o al broker: revisar `config.h` y que Mosquitto escuche en el puerto 1883 |
-| El gemelo muestra el cubo desconectado | ID distinto al del tag o broker diferente |
+| Parpadeo blanco permanente | no conecta a la red o al broker: revisar la red WiFi, que tenga internet, y `MQTT_HOST`/`MQTT_PORT`/`MQTT_TLS` en `config.h` |
+| El gemelo muestra el cubo desconectado | ID distinto al del tag, o broker o `PREFIJO` distintos a los del gemelo |
 | Los cambios de parámetros no se aplican | el sistema está en modo sombra |
 | LED ámbar rápido (`CONFIG`) | no llegó la topología, o el cubo está mal orientado y queda fuera del flujo |
 | Todo en `STOP` | la planta está en pausa: pulsar Iniciar en el gemelo |

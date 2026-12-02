@@ -14,7 +14,7 @@
     procesos.h    el proceso de cada estación
     planta.h      intercambio de productos con los vecinos y estado local
 
-  Contrato de mensajes: Integracion/CONTRATO_MQTT.md
+  Contrato de mensajes: Integracion/CONTRATO_MQTT.md (todos los tópicos cuelgan de PREFIJO)
   Bibliotecas: PubSubClient, ArduinoJson 7, Adafruit NeoPixel. Placa "ESP32C3 Dev Module".
   Monitor Serie (115200): "id 3" fija el ID, "reset" restaura parámetros, "info" muestra el estado.
 */
@@ -53,10 +53,10 @@ void alRecibir(char *topic, byte *payload, unsigned int length) {
 
   if (t == base + "/oferta") alRecibirOferta(mensaje);
   else if (t == base + "/respuesta") alRecibirRespuesta(mensaje);
-  else if (t == "planta/topologia") aplicarTopologia(mensaje.c_str());
-  else if (t == "planta/control") enMarcha = (mensaje == "marcha");
-  else if (t == "planta/control/reiniciar") reiniciarProceso();
-  else if (t == "planta/modo") modoGemelo = (mensaje == "gemelo");
+  else if (t == raiz + "/topologia") aplicarTopologia(mensaje.c_str());
+  else if (t == raiz + "/control") enMarcha = (mensaje == "marcha");
+  else if (t == raiz + "/control/reiniciar") reiniciarProceso();
+  else if (t == raiz + "/modo") modoGemelo = (mensaje == "gemelo");
   else if (t == base + "/localizar") { if (modoGemelo) localizarHasta = millis() + 3000; }
   else if (t == base + "/config/set") aplicarConfiguracion(mensaje);
 }
@@ -64,18 +64,17 @@ void alRecibir(char *topic, byte *payload, unsigned int length) {
 void conectarMqtt() {
   if (mqtt.connected() || millis() - ultimoIntentoMqtt < 2000) return;
   ultimoIntentoMqtt = millis();
-  const String clientId = "cubo-" + String(cuboId) + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+  const String clientId = raiz + "-cubo-" + String(cuboId) + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   const String presencia = base + "/presencia";
   // Testamento: si el cubo se apaga, el broker publica "offline" en su nombre.
-  if (mqtt.connect(clientId.c_str(), presencia.c_str(), 1, true, "offline")) {
+  const bool conUsuario = strlen(MQTT_USUARIO) > 0;
+  if (mqtt.connect(clientId.c_str(), conUsuario ? MQTT_USUARIO : nullptr, conUsuario ? MQTT_CLAVE : nullptr,
+                   presencia.c_str(), 1, true, "offline")) {
     mqtt.publish(presencia.c_str(), "online", true);
     publicarInfo();
     publicarParametros();
     for (const char *s : {"/oferta", "/respuesta", "/localizar", "/config/set"}) mqtt.subscribe((base + s).c_str());
-    mqtt.subscribe("planta/topologia");
-    mqtt.subscribe("planta/control");
-    mqtt.subscribe("planta/control/reiniciar");
-    mqtt.subscribe("planta/modo");
+    for (const char *s : {"/topologia", "/control", "/control/reiniciar", "/modo"}) mqtt.subscribe((raiz + s).c_str());
     ultimoEstado = "";
     Serial.println("MQTT conectado");
   } else {
@@ -151,17 +150,21 @@ void setup() {
     while (millis() - espera < 1000) atenderSerie();
   }
 
-  base = "planta/cubo/" + String(cuboId);
+  base = raiz + "/cubo/" + String(cuboId);
   cargarParametros();
   Serial.printf("Cubo %d · %s · firmware %s\n", cuboId, tipo().type, FW_VERSION);
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#if MQTT_TLS
+  wifiClient.setInsecure();
+#endif
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(alRecibir);
   mqtt.setBufferSize(1024);  // la topología completa ocupa unos 500 bytes
-  mqtt.setKeepAlive(5);
+  mqtt.setKeepAlive(15);  // por internet; el broker declara "offline" al cubo en unos 20 s si se apaga
+  mqtt.setSocketTimeout(5);
   ultimoCiclo = millis();
 }
 

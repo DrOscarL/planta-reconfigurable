@@ -1,6 +1,7 @@
 // Estado global del cubo: comunicación, identidad y parámetros guardados en memoria.
 #pragma once
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <Adafruit_NeoPixel.h>
@@ -11,12 +12,17 @@
 static const char *FW_VERSION = "2.0.0";
 
 Adafruit_NeoPixel led(1, LED_PIN, LED_ORDEN + LED_VELOCIDAD);
+#if MQTT_TLS
+WiFiClientSecure wifiClient;  // TLS sin validar el certificado del broker (setInsecure en setup)
+#else
 WiFiClient wifiClient;
+#endif
 PubSubClient mqtt(wifiClient);
 Preferences memoria;
 
 int cuboId = -1;           // 0..7 = ID del AprilTag de la tapa
-String base;               // "planta/cubo/{id}"
+const String raiz = PREFIJO; // raíz de los tópicos, p. ej. "droscarl/planta"
+String base;               // "{raiz}/cubo/{id}"
 float valores[2] = {0, 0}; // parámetros vigentes del proceso
 bool modoGemelo = false;   // planta/modo
 bool enMarcha = false;     // planta/control

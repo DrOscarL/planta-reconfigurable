@@ -40,10 +40,14 @@ Los demas IDs se detectan y aparecen como `Sin asignar`.
 
 ```powershell
 py -3.10 -m pip install -r requirements.txt
-py -3.10 detector_apriltags.py --mqtt localhost --families tag36h11
+py -3.10 detector_apriltags.py --mqtt --families tag36h11
 ```
 
-Con la matriz calibrada, el detector publica en `planta/topologia` (mensaje retenido) la lista
+`--mqtt` sin valor usa el broker en la nube `mqtts://broker.emqx.io:8883` y el prefijo
+`droscarl/planta`, los mismos de los cubos y del gemelo web. Otras opciones: `--mqtt
+mqtt://localhost:1883` (modo local), `--usuario`, `--clave` y `--prefijo`.
+
+Con la matriz calibrada, el detector publica en `droscarl/planta/topologia` (mensaje retenido) la lista
 de cubos 0 a 7 que estan dentro de la matriz, con fila y columna **desde 0** y su giro. Solo
 publica cuando la disposicion cambia y se mantiene igual 0,8 s. La barra superior indica si la
 conexion MQTT esta activa. Conviene indicar con `--families` la familia de los tags de los cubos:
