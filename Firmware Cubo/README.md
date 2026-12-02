@@ -70,6 +70,10 @@ Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 
 ## Conexión del LED
 
+![Conexión eléctrica de un cubo-estación](conexion_cubo.svg)
+
+La guía paso a paso para estudiantes está en [`GUIA_ESTUDIANTES.md`](../GUIA_ESTUDIANTES.md).
+
 - Datos del WS2811 al GPIO definido en `LED_PIN` (por defecto GPIO 4), con una resistencia de
   300 a 470 Ω en serie si es posible.
 - Tierra común entre el ESP32-C3 y la alimentación del LED.

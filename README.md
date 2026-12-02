@@ -6,6 +6,8 @@ Repositorio del proyecto de automatización y gemelo digital: una planta reconfi
 cada cubo físico es una estación del proceso. La posición y la orientación de los cubos sobre la
 matriz definen el proceso, y un gemelo digital lo simula y lo compara con un modelo matemático.
 
+**Estudiantes:** empezar por la [Guía para conectar y probar los cubos](GUIA_ESTUDIANTES.md).
+
 ## Contenido
 
 - **`Gemelo/`**: gemelo digital web (modos sombra y gemelo, 8 estaciones, mecanizado en paralelo, modelo de capacidad). Consulta su [README](Gemelo/README.md).

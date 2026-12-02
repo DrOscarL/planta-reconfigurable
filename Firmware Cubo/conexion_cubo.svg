@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="860" height="430" fill="#ffffff"/>
+  <text x="430" y="28" text-anchor="middle" font-size="17" font-weight="600" fill="#1b2a3a">Conexión eléctrica de un cubo-estación</text>
+
+  <!-- Batería -->
+  <rect x="30" y="150" width="90" height="130" rx="8" fill="#e9eef3" stroke="#1b2a3a" stroke-width="1.5"/>
+  <text x="75" y="205" text-anchor="middle" font-weight="600" fill="#1b2a3a">Batería</text>
+  <text x="75" y="223" text-anchor="middle" fill="#1b2a3a">9 V</text>
+  <text x="128" y="172" fill="#c0392b" font-weight="600">+</text>
+  <text x="128" y="268" fill="#1b2a3a" font-weight="600">−</text>
+
+  <!-- Interruptor -->
+  <circle cx="175" cy="168" r="4" fill="#1b2a3a"/>
+  <line x1="175" y1="168" x2="210" y2="152" stroke="#1b2a3a" stroke-width="2"/>
+  <circle cx="215" cy="168" r="4" fill="#1b2a3a"/>
+  <text x="195" y="140" text-anchor="middle" fill="#1b2a3a">interruptor</text>
+
+  <!-- Módulo fuente -->
+  <rect x="260" y="140" width="140" height="150" rx="8" fill="#eef6f1" stroke="#1b2a3a" stroke-width="1.5"/>
+  <text x="330" y="165" text-anchor="middle" font-weight="600" fill="#1b2a3a">Módulo fuente</text>
+  <text x="330" y="182" text-anchor="middle" fill="#1b2a3a">3,3 V / 5 V</text>
+  <text x="268" y="214" fill="#1b2a3a">VIN</text>
+  <text x="268" y="270" fill="#1b2a3a">GND</text>
+  <text x="392" y="214" text-anchor="end" fill="#1b2a3a">5 V</text>
+  <text x="392" y="270" text-anchor="end" fill="#1b2a3a">GND</text>
+
+  <!-- ESP32-C3 -->
+  <rect x="490" y="60" width="150" height="160" rx="8" fill="#eaf1fb" stroke="#1b2a3a" stroke-width="1.5"/>
+  <text x="565" y="86" text-anchor="middle" font-weight="600" fill="#1b2a3a">ESP32-C3</text>
+  <text x="565" y="103" text-anchor="middle" fill="#1b2a3a">SuperMini</text>
+  <text x="498" y="140" fill="#1b2a3a">5V</text>
+  <text x="498" y="196" fill="#1b2a3a">GND</text>
+  <text x="632" y="140" text-anchor="end" fill="#1b2a3a">GPIO 4</text>
+  <rect x="540" y="200" width="50" height="16" rx="3" fill="#cfd8e3"/>
+  <text x="565" y="212" text-anchor="middle" font-size="10" fill="#1b2a3a">USB-C</text>
+
+  <!-- LED -->
+  <rect x="690" y="250" width="140" height="120" rx="8" fill="#fbf1e6" stroke="#1b2a3a" stroke-width="1.5"/>
+  <circle cx="760" cy="282" r="14" fill="#c9822b" opacity="0.85"/>
+  <text x="760" y="316" text-anchor="middle" font-weight="600" fill="#1b2a3a">LED WS2811</text>
+  <text x="698" y="340" fill="#1b2a3a">DIN</text>
+  <text x="760" y="340" text-anchor="middle" fill="#1b2a3a">5V</text>
+  <text x="822" y="340" text-anchor="end" fill="#1b2a3a">GND</text>
+
+  <!-- Cables: + batería → interruptor → VIN -->
+  <path d="M120 168 H171" stroke="#c0392b" stroke-width="2.5" fill="none"/>
+  <path d="M219 168 H240 V210 H260" stroke="#c0392b" stroke-width="2.5" fill="none"/>
+  <!-- − batería → GND módulo -->
+  <path d="M120 265 H260" stroke="#1b2a3a" stroke-width="2.5" fill="none"/>
+
+  <!-- 5V módulo → 5V ESP32 y 5V LED -->
+  <path d="M400 210 H450 V136 H490" stroke="#c0392b" stroke-width="2.5" fill="none"/>
+  <path d="M450 210 V400 H760 V346" stroke="#c0392b" stroke-width="2.5" fill="none"/>
+  <!-- GND módulo → GND ESP32 y GND LED -->
+  <path d="M400 266 H470 V192 H490" stroke="#1b2a3a" stroke-width="2.5" fill="none"/>
+  <path d="M470 266 V415 H815 V346" stroke="#1b2a3a" stroke-width="2.5" fill="none"/>
+
+  <!-- GPIO4 → resistencia → DIN -->
+  <path d="M640 136 H700" stroke="#1f6f8b" stroke-width="2.5" fill="none"/>
+  <rect x="700" y="128" width="44" height="16" rx="3" fill="#ffffff" stroke="#1f6f8b" stroke-width="2"/>
+  <text x="722" y="122" text-anchor="middle" fill="#1f6f8b">330 Ω</text>
+  <path d="M744 136 H775 V230 H705 V328" stroke="#1f6f8b" stroke-width="2.5" fill="none"/>
+
+  <!-- Leyenda -->
+  <line x1="40" y1="330" x2="70" y2="330" stroke="#c0392b" stroke-width="2.5"/><text x="78" y="334" fill="#1b2a3a">alimentación (+)</text>
+  <line x1="40" y1="352" x2="70" y2="352" stroke="#1b2a3a" stroke-width="2.5"/><text x="78" y="356" fill="#1b2a3a">tierra común (GND)</text>
+  <line x1="40" y1="374" x2="70" y2="374" stroke="#1f6f8b" stroke-width="2.5"/><text x="78" y="378" fill="#1b2a3a">datos del LED</text>
+</svg>
