@@ -17,6 +17,7 @@ import numpy as np
 from pupil_apriltags import Detector
 
 from calibracion_matriz import GRID_COLS, GRID_ROWS, MatrixCalibration, calibrate
+from publicador_mqtt import PublicadorTopologia
 
 
 # Familias incluidas en la biblioteca AprilTag 3 usada por pupil-apriltags.
@@ -47,13 +48,16 @@ COLORS = (
     (100, 220, 220),
 )
 
-# La asignacion es informativa por ahora: no activa equipos ni procesos reales.
+# ID del tag = ID del cubo = tipo de estacion (Integracion/CONTRATO_MQTT.md).
 PROCESS_BY_ID = {
-    0: "Alimentador",
-    1: "Cinta",
-    3: "Procesos",
-    5: "Control de calidad",
+    0: "Alimentacion",
+    1: "Transporte",
+    2: "Almacen intermedio",
+    3: "Mecanizado A",
+    4: "Mecanizado B",
+    5: "Inspeccion",
     6: "Empaquetado",
+    7: "Salida",
 }
 
 
@@ -118,6 +122,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--columnas", type=int, default=GRID_COLS, help="Columnas de la matriz al calibrar")
     parser.add_argument("--filas", type=int, default=GRID_ROWS, help="Filas de la matriz al calibrar")
+    parser.add_argument(
+        "--mqtt",
+        metavar="HOST",
+        help="Publica la disposicion en el broker MQTT indicado (por ejemplo --mqtt localhost)",
+    )
+    parser.add_argument("--mqtt-port", type=int, default=1883, help="Puerto del broker MQTT")
     return parser.parse_args()
 
 
@@ -269,14 +279,18 @@ def draw_status(
     fps: float,
     family_count: int,
     calibration: MatrixCalibration | None = None,
+    publisher: PublicadorTopologia | None = None,
 ) -> None:
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (frame.shape[1], 72), (10, 10, 10), cv2.FILLED)
     cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
     matrix = f"calibrada {calibration.cols}x{calibration.rows}" if calibration else "SIN CALIBRAR (pulsa C)"
+    link = ""
+    if publisher is not None:
+        link = f"  |  MQTT: {'conectado' if publisher.conectado else 'sin conexion'} ({publisher.host})"
     cv2.putText(
         frame,
-        f"AprilTags: {len(detections)}  |  Familias: {family_count}  |  FPS: {fps:.1f}  |  Matriz: {matrix}",
+        f"AprilTags: {len(detections)}  |  FPS: {fps:.1f}  |  Matriz: {matrix}{link}",
         (16, 28),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.68,
@@ -328,6 +342,11 @@ def main() -> int:
     window_name = "Detector universal de AprilTags"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+    publisher = None
+    if args.mqtt:
+        publisher = PublicadorTopologia(args.mqtt, args.mqtt_port)
+        print(f"Publicando la disposicion en mqtt://{args.mqtt}:{args.mqtt_port}/planta/topologia")
+
     calibration = MatrixCalibration.load()
     if args.calibrar or calibration is None:
         # Sin calibracion tambien se puede detectar: Esc en la calibracion la omite.
@@ -358,7 +377,9 @@ def main() -> int:
             instant_fps = 1.0 / max(now - last_time, 1e-6)
             fps = instant_fps if fps == 0.0 else 0.90 * fps + 0.10 * instant_fps
             last_time = now
-            draw_status(frame, detections, fps, len(families), calibration)
+            if publisher is not None and publisher.actualizar(detections, calibration):
+                print("Disposicion publicada:", publisher.publicada)
+            draw_status(frame, detections, fps, len(families), calibration, publisher)
 
             cv2.imshow(window_name, frame)
             key = cv2.waitKey(1) & 0xFF
@@ -374,6 +395,8 @@ def main() -> int:
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:
                 break
     finally:
+        if publisher is not None:
+            publisher.cerrar()
         camera.release()
         cv2.destroyAllWindows()
 

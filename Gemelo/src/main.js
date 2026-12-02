@@ -1,0 +1,391 @@
+// Gemelo digital de la planta reconfigurable: une la topología (cámara o editor manual), los cubos
+// (MQTT), la simulación de productos virtuales y el modelo de capacidad.
+
+import { DISPOSICION_INICIAL, ESTACIONES, MATRIZ, parametrosPorDefecto } from './estaciones.js';
+import { construirGrafo, ordenTopologico } from './grafo.js';
+import { crearSimulacion } from './simulacion.js';
+import { predecir } from './modelo.js';
+import { crearEscena } from './escena.js';
+import { crearEnlace } from './enlace.js';
+
+const $ = (sel) => document.querySelector(sel);
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+const FLECHA = { 0: '↓', 90: '→', 180: '↑', 270: '←' };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+
+/* ---------- Estado ---------- */
+
+let disposicion = leer('gemelo:disposicion', DISPOSICION_INICIAL);
+let fuente = 'manual';
+let grafo = null;
+const params = new Map(ESTACIONES.map((e) => [e.id, parametrosPorDefecto(e.id)]));
+const pendientes = new Map(); // id → { cambio, temporizador }
+const enLinea = new Map(); // id → bool (presencia MQTT del cubo)
+let modo = 'sombra';
+let corriendo = false;
+let seleccion = null;
+let seleccionEditor = null;
+const enviados = new Map(); // id → último estado enviado al cubo
+let ultimoRefresco = 0;
+
+const sim = crearSimulacion();
+const escena = crearEscena($('#escena'), { alSeleccionar: (id) => { seleccion = id; renderEstaciones(); } });
+
+const enlace = crearEnlace({
+  conexion(ok) {
+    $('#pill-mqtt').textContent = ok ? 'MQTT conectado' : 'MQTT desconectado';
+    $('#pill-mqtt').classList.toggle('ok', ok);
+    $('#btn-conectar').textContent = ok ? 'Desconectar' : 'Conectar';
+    evento(ok ? 'Conectado al broker MQTT' : 'Sin conexión con el broker');
+    enviados.clear();
+    renderEstaciones();
+  },
+  error: (m) => evento(`MQTT: ${m}`),
+  topologia(msg) {
+    if (!msg || !Array.isArray(msg.estaciones)) return;
+    aplicarDisposicion(msg.estaciones, msg.fuente === 'camara' ? 'cámara' : msg.fuente ?? 'externa');
+    evento(`Nueva disposición recibida desde la ${fuente}`);
+  },
+  modo(m) {
+    if ((m === 'sombra' || m === 'gemelo') && m !== modo) cambiarModo(m, false);
+  },
+  presencia(id, online) {
+    if (!ESTACIONES[id] || enLinea.get(id) === online) return;
+    enLinea.set(id, online);
+    enviados.delete(id);
+    evento(`Cubo ${ESTACIONES[id].nombre}: ${online ? 'en línea' : 'desconectado'}`);
+    renderEstaciones();
+  },
+  info() {},
+  params(id, valores) {
+    if (!ESTACIONES[id] || !valores) return;
+    const vigentes = params.get(id);
+    let cambio = false;
+    for (const [k, v] of Object.entries(valores)) {
+      if (k in vigentes && Number.isFinite(Number(v)) && vigentes[k] !== Number(v)) { vigentes[k] = Number(v); cambio = true; }
+    }
+    if (cambio) sim.reiniciarMedicion();
+    const p = pendientes.get(id);
+    if (p) {
+      clearTimeout(p.temporizador);
+      pendientes.delete(id);
+      evento(`${ESTACIONES[id].nombre} confirmó ${describir(p.cambio)}`);
+    }
+    renderEstaciones();
+  },
+});
+
+/* ---------- Topología ---------- */
+
+function aplicarDisposicion(nueva, origen) {
+  disposicion = nueva.map(({ id, row, col, rotation }) => ({ id, row, col, rotation }));
+  fuente = origen;
+  if (origen === 'manual') guardar('gemelo:disposicion', disposicion);
+  grafo = construirGrafo(disposicion);
+  sim.configurar(grafo, params);
+  escena.dibujar(grafo);
+  escena.limpiarProductos();
+  enviados.clear();
+  $('#fuente').textContent = fuente;
+  renderGrafo();
+  renderEstaciones();
+  renderEditor();
+}
+
+function renderGrafo() {
+  const nombre = (id) => ESTACIONES[id].nombre;
+  const orden = ordenTopologico(grafo);
+  $('#grafo').innerHTML = `
+    <div>|V| = ${grafo.nodos.size} · |E| = ${grafo.aristas.length} · estaciones en el flujo: ${grafo.activos.size}</div>
+    ${grafo.aristas.map(([a, b]) => `<span class="arista">${nombre(a)} → ${nombre(b)}</span>`).join('')}
+    ${orden.length ? `<div>Orden del flujo: ${orden.map(nombre).join(' · ')}</div>` : ''}`;
+  $('#problemas').innerHTML = grafo.problemas.map((p) => `<li>${p}</li>`).join('');
+}
+
+/* ---------- Estaciones y parámetros ---------- */
+
+function describir(cambio) {
+  return Object.entries(cambio).map(([k, v]) => `${k} = ${v}`).join(', ');
+}
+
+function renderEstaciones() {
+  if (!grafo) return;
+  const mqttOk = enlace.conectado();
+  const editable = modo === 'gemelo';
+  $('#nota-params').textContent = editable ? 'parámetros editables: se envían al cubo' : 'parámetros de solo lectura (modo sombra)';
+  const ids = [...grafo.nodos.keys()].sort((a, b) => a - b);
+  $('#lista-estaciones').innerHTML = ids.map((id) => {
+    const def = ESTACIONES[id];
+    const n = grafo.nodos.get(id);
+    const online = enLinea.get(id) === true;
+    const punto = mqttOk ? `<i class="punto ${online ? 'on' : 'off'}" title="${online ? 'cubo en línea' : 'cubo sin conexión'}"></i>` : '<i class="punto" title="sin MQTT"></i>';
+    const pend = pendientes.get(id)?.cambio ?? {};
+    const campos = Object.entries(def.params).map(([k, p]) => `
+      <label title="${p.texto}">${k}
+        <input type="number" data-id="${id}" data-k="${k}" min="${p.min}" max="${p.max}" step="${p.paso}"
+          value="${pend[k] ?? params.get(id)[k]}" ${editable ? '' : 'readonly'} class="${k in pend ? 'pendiente' : ''}">${p.unidad}
+      </label>`).join('');
+    return `
+      <div class="estacion ${seleccion === id ? 'sel' : ''}" data-id="${id}">
+        <div class="est-cabeza">
+          <div class="est-icono" style="background:${hex(def.color)}">${def.icono}</div>
+          <div><div class="est-nombre">${def.nombre}</div><div class="est-pos">ID ${id} · F${n.row + 1} C${n.col + 1} · frente ${FLECHA[n.rotation]}</div></div>
+          <div class="est-derecha">
+            ${punto}
+            ${editable && mqttOk && online ? `<button class="mini" data-localizar="${id}">Localizar</button>` : ''}
+            <span class="estado STOP" data-estado="${id}">STOP</span>
+          </div>
+        </div>
+        ${campos ? `<div class="params">${campos}${Object.keys(pend).length ? '<span class="pendiente">esperando confirmación del cubo…</span>' : ''}</div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+$('#lista-estaciones').addEventListener('change', (e) => {
+  const input = e.target.closest('input[data-k]');
+  if (!input || modo !== 'gemelo') return;
+  const id = Number(input.dataset.id);
+  const k = input.dataset.k;
+  const lim = ESTACIONES[id].params[k];
+  const valor = Math.min(lim.max, Math.max(lim.min, Number(input.value)));
+  if (!Number.isFinite(valor)) return;
+  const cambio = { [k]: valor };
+
+  if (enlace.conectado() && enLinea.get(id)) {
+    const previo = pendientes.get(id);
+    if (previo) clearTimeout(previo.temporizador);
+    const temporizador = setTimeout(() => {
+      pendientes.delete(id);
+      evento(`${ESTACIONES[id].nombre} no confirmó ${describir(cambio)}: el cambio no se aplicó`);
+      renderEstaciones();
+    }, 4000);
+    pendientes.set(id, { cambio: { ...(previo?.cambio ?? {}), ...cambio }, temporizador });
+    enlace.configurar(id, cambio);
+    evento(`Enviado a ${ESTACIONES[id].nombre}: ${describir(cambio)}`);
+  } else {
+    params.get(id)[k] = valor;
+    sim.reiniciarMedicion();
+    evento(`${ESTACIONES[id].nombre}: ${describir(cambio)} aplicado solo en el gemelo (cubo sin conexión)`);
+  }
+  renderEstaciones();
+});
+
+$('#lista-estaciones').addEventListener('click', (e) => {
+  const boton = e.target.closest('[data-localizar]');
+  if (boton) {
+    enlace.localizar(Number(boton.dataset.localizar));
+    return;
+  }
+  const fila = e.target.closest('.estacion');
+  if (fila && !e.target.closest('input')) {
+    seleccion = Number(fila.dataset.id);
+    renderEstaciones();
+  }
+});
+
+/* ---------- Modo ---------- */
+
+const EXPLICACION = {
+  sombra: '<b>Sombra digital.</b> La cámara y los cubos actualizan el gemelo de forma automática (físico → digital). '
+    + 'El gemelo no actúa sobre la planta: los LED muestran solo el tipo de estación y los parámetros no se modifican desde aquí.',
+  gemelo: '<b>Gemelo digital.</b> Flujo automático en ambos sentidos. Cada LED refleja el estado de su estación en el gemelo '
+    + 'y los cambios de parámetros se envían al cubo, que los guarda y los confirma antes de aplicarse.',
+};
+
+function cambiarModo(nuevo, publicar = true) {
+  modo = nuevo;
+  document.querySelectorAll('.modo').forEach((b) => b.classList.toggle('activo', b.dataset.modo === modo));
+  $('#explicacion-modo').innerHTML = EXPLICACION[modo];
+  if (publicar) enlace.modo(modo);
+  enviados.clear();
+  evento(`Modo ${modo === 'gemelo' ? 'gemelo digital' : 'sombra digital'}`);
+  renderEstaciones();
+}
+document.querySelectorAll('.modo').forEach((b) => b.addEventListener('click', () => cambiarModo(b.dataset.modo)));
+
+/* ---------- Controles ---------- */
+
+$('#btn-correr').addEventListener('click', () => {
+  corriendo = !corriendo;
+  $('#btn-correr').textContent = corriendo ? 'Pausar' : 'Iniciar';
+  evento(corriendo ? 'Simulación en marcha' : 'Simulación en pausa');
+});
+$('#btn-reiniciar').addEventListener('click', () => {
+  sim.reiniciar();
+  escena.limpiarProductos();
+  evento('Simulación reiniciada');
+});
+$('#btn-conectar').addEventListener('click', () => {
+  if (enlace.conectado()) {
+    enlace.desconectar();
+    guardar('gemelo:autoconectar', false);
+    $('#pill-mqtt').textContent = 'MQTT desconectado';
+    $('#pill-mqtt').classList.remove('ok');
+    $('#btn-conectar').textContent = 'Conectar';
+    enLinea.clear();
+    renderEstaciones();
+    return;
+  }
+  const url = $('#url-broker').value.trim();
+  guardar('gemelo:broker', url);
+  guardar('gemelo:autoconectar', true);
+  enlace.conectar(url);
+});
+
+/* ---------- Editor manual ---------- */
+
+function renderEditor() {
+  const porCelda = new Map(disposicion.map((e) => [`${e.row},${e.col}`, e]));
+  let html = '';
+  for (let r = 0; r < MATRIZ.rows; r++) {
+    for (let c = 0; c < MATRIZ.cols; c++) {
+      const e = porCelda.get(`${r},${c}`);
+      html += e
+        ? `<button class="celda ${seleccionEditor === e.id ? 'sel' : ''}" data-r="${r}" data-c="${c}" style="background:${hex(ESTACIONES[e.id].color)}" title="${ESTACIONES[e.id].nombre}">${e.id}<span class="giro" style="transform:translate(${e.rotation === 90 ? 13 : e.rotation === 270 ? -13 : 0}px, ${e.rotation === 0 ? 13 : e.rotation === 180 ? -13 : 0}px)">${FLECHA[e.rotation]}</span></button>`
+        : `<button class="celda" data-r="${r}" data-c="${c}"></button>`;
+    }
+  }
+  $('#matriz').innerHTML = html;
+  const colocados = new Set(disposicion.map((e) => e.id));
+  $('#paleta').innerHTML = ESTACIONES.map((e) => `<button data-id="${e.id}" class="${seleccionEditor === e.id ? 'sel' : ''} ${colocados.has(e.id) ? 'colocado' : ''}" style="border-left:4px solid ${hex(e.color)}">${e.id} ${e.nombre}</button>`).join('');
+}
+
+$('#paleta').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  seleccionEditor = Number(b.dataset.id);
+  renderEditor();
+});
+$('#matriz').addEventListener('click', (e) => {
+  const b = e.target.closest('.celda');
+  if (!b) return;
+  const row = Number(b.dataset.r);
+  const col = Number(b.dataset.c);
+  const ocupante = disposicion.find((x) => x.row === row && x.col === col);
+  if (ocupante) {
+    seleccionEditor = ocupante.id;
+    renderEditor();
+    return;
+  }
+  if (seleccionEditor === null) return;
+  const previo = disposicion.find((x) => x.id === seleccionEditor);
+  const nueva = disposicion.filter((x) => x.id !== seleccionEditor);
+  nueva.push({ id: seleccionEditor, row, col, rotation: previo?.rotation ?? 90 });
+  aplicarDisposicion(nueva, 'manual');
+});
+$('#btn-girar').addEventListener('click', () => {
+  if (seleccionEditor === null) return;
+  aplicarDisposicion(disposicion.map((x) => (x.id === seleccionEditor ? { ...x, rotation: (x.rotation + 90) % 360 } : x)), 'manual');
+});
+$('#btn-quitar').addEventListener('click', () => {
+  if (seleccionEditor === null) return;
+  aplicarDisposicion(disposicion.filter((x) => x.id !== seleccionEditor), 'manual');
+});
+$('#btn-inicial').addEventListener('click', () => aplicarDisposicion(DISPOSICION_INICIAL, 'manual'));
+
+/* ---------- Eventos ---------- */
+
+function evento(texto) {
+  const li = document.createElement('li');
+  li.innerHTML = `<time>${new Date().toLocaleTimeString('es-CL', { hour12: false })}</time>${texto}`;
+  $('#eventos').prepend(li);
+  while ($('#eventos').children.length > 40) $('#eventos').lastElementChild.remove();
+}
+
+/* ---------- Indicadores ---------- */
+
+const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+let ultimoKpi = 0;
+let ultimoPublicado = 0;
+
+function actualizarIndicadores(ahora) {
+  if (ahora - ultimoKpi < 500) return;
+  ultimoKpi = ahora;
+  const k = sim.indicadores();
+  const pred = grafo?.valido ? predecir(grafo, params) : null;
+  const listo = k.listo;
+  const e = pred && listo && pred.th > 0 ? Math.abs(k.th - pred.th) / pred.th : NaN;
+  const nombres = pred ? pred.cuello.map((id) => ESTACIONES[id].nombre).join(' + ') : '';
+
+  $('#k-th').textContent = listo ? fmt(k.th * 60) : k.calentando > 0 ? `régimen en ${fmt(k.calentando, 0)} s` : 'midiendo…';
+  $('#k-th-nota').textContent = listo ? `productos/min · promedio de ${fmt(k.periodo, 0)} s en régimen` : 'productos/min';
+  $('#k-thp').textContent = pred ? fmt(pred.th * 60) : '–';
+  $('#k-cuello').textContent = pred ? `cuello de botella ${nombres}` : 'configuración no válida';
+  $('#k-e').textContent = Number.isFinite(e) ? `${fmt(e * 100)} %` : '–';
+  const lw = k.thTotal * k.w;
+  // Little necesita un periodo largo frente al tiempo en el sistema para que el sesgo inicial sea pequeño.
+  $('#k-little').textContent = k.periodo >= Math.max(120, 6 * k.w) ? `${fmt(k.wipPromedio)} ≈ ${fmt(lw)}` : 'midiendo…';
+  $('#k-t').textContent = `${fmt(k.t, 0)} s`;
+  $('#k-wip').textContent = k.wip;
+  $('#k-salidas').textContent = k.salidas;
+  $('#k-rechazos').textContent = k.rechazos;
+
+  if (enlace.conectado() && ahora - ultimoPublicado > 1000) {
+    ultimoPublicado = ahora;
+    enlace.kpi({
+      th: +(k.th * 60).toFixed(2), th_pred: pred ? +(pred.th * 60).toFixed(2) : null,
+      e_th: Number.isFinite(e) ? +e.toFixed(3) : null, wip: +k.wipPromedio.toFixed(2), w: +k.w.toFixed(2),
+      rechazos: k.rechazos, salidas: k.salidas, cuello: pred ? pred.cuello.map((id) => ESTACIONES[id].type).join('+') : null,
+    });
+  }
+}
+
+/* ---------- Estados hacia los cubos (solo modo gemelo) ---------- */
+
+function estadosActuales() {
+  const estados = new Map();
+  for (const id of grafo.nodos.keys()) {
+    if (!grafo.activos.has(id) || !grafo.valido) estados.set(id, 'CONFIG');
+    else estados.set(id, corriendo ? sim.estadoDe(id) : 'STOP');
+  }
+  return estados;
+}
+
+function enviarEstados(estados, ahora) {
+  if (modo !== 'gemelo' || !enlace.conectado()) return;
+  const refrescar = ahora - ultimoRefresco > 3000;
+  if (refrescar) ultimoRefresco = ahora;
+  for (const id of ESTACIONES.map((e) => e.id)) {
+    if (!enLinea.get(id)) continue;
+    const estado = estados.get(id) ?? 'STOP'; // cubo en línea pero fuera de la matriz
+    if (refrescar || enviados.get(id) !== estado) {
+      enlace.estado(id, estado);
+      enviados.set(id, estado);
+    }
+  }
+}
+
+/* ---------- Bucle principal ---------- */
+
+const velocidad = $('#velocidad');
+let anterior = performance.now();
+function cuadro(ahora) {
+  const dt = Math.min(0.1, (ahora - anterior) / 1000);
+  anterior = ahora;
+  if (corriendo) sim.paso(dt * Number(velocidad.value));
+  const estados = estadosActuales();
+  escena.actualizarProductos(sim.productos, dt);
+  escena.actualizarEstaciones({
+    estados, modoGemelo: modo === 'gemelo', enLinea: enlace.conectado() ? enLinea : null, activos: grafo.activos, seleccion,
+  });
+  for (const [id, estado] of estados) {
+    const tag = document.querySelector(`[data-estado="${id}"]`);
+    if (tag && tag.textContent !== estado) { tag.textContent = estado; tag.className = `estado ${estado}`; }
+  }
+  enviarEstados(estados, ahora);
+  actualizarIndicadores(ahora);
+  escena.render();
+  requestAnimationFrame(cuadro);
+}
+
+/* ---------- Inicio ---------- */
+
+$('#url-broker').value = new URLSearchParams(location.search).get('broker') ?? leer('gemelo:broker', `ws://${location.hostname || 'localhost'}:9001`);
+cambiarModo('sombra', false);
+aplicarDisposicion(disposicion, 'manual');
+if (leer('gemelo:autoconectar', false) || new URLSearchParams(location.search).has('broker')) enlace.conectar($('#url-broker').value);
+requestAnimationFrame(cuadro);
+
+// Acceso desde la consola del navegador
+window.gemelo = { sim, params, get grafo() { return grafo; }, aplicarDisposicion, predecir: () => predecir(grafo, params) };

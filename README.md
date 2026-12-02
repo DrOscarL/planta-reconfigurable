@@ -1,18 +1,36 @@
 # Proyecto Cinthia y Valeria
 
-Repositorio del proyecto de automatización y gemelo digital. Incluye el detector de AprilTags, un dashboard de simulación y los archivos de diseño mecánico disponibles.
+Repositorio del proyecto de automatización y gemelo digital: una planta reconfigurable en la que
+cada cubo físico es una estación del proceso. La posición y la orientación de los cubos sobre la
+matriz definen el proceso, y un gemelo digital lo simula y lo compara con un modelo matemático.
 
 ## Contenido
 
-- **`Detector Tags/`**: detector de cámara para nueve familias de AprilTags. Muestra el ID y el proceso asociado; la asignación se presenta en pantalla y todavía no acciona equipos. Consulta su [README](Detector%20Tags/README.md) para instalación y uso en Windows.
-- **`Dashboard/`**: prototipo web de una línea de cinco estaciones con simulación local de cubos. Consulta su [README](Dashboard/README.md) para ejecutarlo.
-- **Archivos CAD**: diseños editables de Fusion (`.f3d`), modelos STEP para intercambio y un STL para impresión.
-- **GIF**: registros visuales de pruebas mecánicas del disco y la salida trasera.
+- **`Gemelo/`**: gemelo digital web (modos sombra y gemelo, 8 estaciones, mecanizado en paralelo, modelo de capacidad). Consulta su [README](Gemelo/README.md).
+- **`Firmware Cubo/`**: programa de los cubos-estación (ESP32-C3 + LED WS2811). Consulta su [README](Firmware%20Cubo/README.md).
+- **`Detector Tags/`**: detector de AprilTags con calibración de la matriz; con `--mqtt` publica la disposición. Consulta su [README](Detector%20Tags/README.md).
+- **`Integracion/`**: contrato de mensajes MQTT, configuración de Mosquitto y script de inicio de la demostración.
+- **`Herramientas/emulador_cubos.py`**: emula los ocho cubos y la cámara para probar sin hardware.
+- **`Dashboard/`**: prototipo web anterior (línea de cinco estaciones y celda de clasificación), sin cambios.
+- **Archivos CAD y GIF**: diseños de la torre alimentadora y registros de sus pruebas mecánicas.
+
+## Demostración rápida
+
+```
+Cámara + detector ──► Mosquitto ◄──► Gemelo web
+                          ▲
+                          └────────► 8 cubos (LED)
+```
+
+1. `Integracion/iniciar_demo.bat` (broker, servidor web y navegador).
+2. En el gemelo, **Conectar**.
+3. Encender los cubos (o `py -3.10 Herramientas/emulador_cubos.py --broker localhost --camara`).
+4. `cd "Detector Tags"` y `py -3.10 detector_apriltags.py --mqtt localhost`.
+5. Iniciar la simulación y alternar entre **Sombra digital** y **Gemelo digital**.
 
 ## Requisitos principales
 
-- Windows con Python 3.10 para el detector.
-- Navegador moderno y conexión a internet para cargar Three.js desde jsDelivr en el dashboard.
+- Windows con Python 3.10 y Mosquitto.
+- Navegador moderno (el gemelo no necesita internet).
+- Arduino IDE con soporte ESP32 para grabar los cubos.
 - Autodesk Fusion para editar los archivos `.f3d`.
-
-Cada carpeta incluye instrucciones más detalladas. El dashboard es una simulación local y no está conectado al detector, un PLC ni equipos físicos.

@@ -13,22 +13,41 @@ Detecta simultaneamente estas nueve familias predefinidas:
 - `tagStandard52h13`
 
 En la imagen se muestra la familia, el ID, el proceso asignado y el tamano
-aparente en pixeles. Por ahora la asignacion solo se muestra en pantalla; no
-activa equipos ni procesos del sistema ciberfisico. No necesita conocer el
+aparente en pixeles. Con `--mqtt` publica ademas la disposicion de los cubos
+para el gemelo digital (ver mas abajo). No necesita conocer el
 tamano fisico de la etiqueta. Una etiqueta demasiado pequena, borrosa, tapada o
 sin margen blanco suficiente puede no ser detectable.
 
 ## Procesos asignados por ID
 
-| ID | Proceso |
+El ID del tag es el ID del cubo y define su estacion
+(`Integracion/CONTRATO_MQTT.md`):
+
+| ID | Estacion |
 | --- | --- |
-| 0 | Alimentador |
-| 1 | Cinta |
-| 3 | Procesos |
-| 5 | Control de calidad |
+| 0 | Alimentacion |
+| 1 | Transporte |
+| 2 | Almacen intermedio |
+| 3 | Mecanizado A |
+| 4 | Mecanizado B |
+| 5 | Inspeccion |
 | 6 | Empaquetado |
+| 7 | Salida |
 
 Los demas IDs se detectan y aparecen como `Sin asignar`.
+
+## Publicar la disposicion para el gemelo digital
+
+```powershell
+py -3.10 -m pip install -r requirements.txt
+py -3.10 detector_apriltags.py --mqtt localhost --families tag36h11
+```
+
+Con la matriz calibrada, el detector publica en `planta/topologia` (mensaje retenido) la lista
+de cubos 0 a 7 que estan dentro de la matriz, con fila y columna **desde 0** y su giro. Solo
+publica cuando la disposicion cambia y se mantiene igual 0,8 s. La barra superior indica si la
+conexion MQTT esta activa. Conviene indicar con `--families` la familia de los tags de los cubos:
+buscar las nueve familias baja los FPS y aumenta el riesgo de lecturas falsas.
 
 ## Uso facil en Windows
 
