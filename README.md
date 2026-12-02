@@ -1,4 +1,6 @@
-# Proyecto Cinthia y Valeria
+# Planta reconfigurable con cubos-estación
+
+Proyecto desarrollado a partir del trabajo de Cinthia y Valeria ([KvFG-0812/Sistema-Cubos-CiberFisicos](https://github.com/KvFG-0812/Sistema-Cubos-CiberFisicos)), cuyo historial se conserva en este repositorio.
 
 Repositorio del proyecto de automatización y gemelo digital: una planta reconfigurable en la que
 cada cubo físico es una estación del proceso. La posición y la orientación de los cubos sobre la
