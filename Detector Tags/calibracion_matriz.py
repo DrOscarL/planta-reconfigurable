@@ -21,6 +21,7 @@ GRID_ROWS = 5
 CALIBRATION_FILE = Path(__file__).with_name("calibracion.json")
 CORNER_NAMES = ("arriba-izquierda", "arriba-derecha", "abajo-derecha", "abajo-izquierda")
 MIN_AREA_PX = 2000.0
+RATIO_MIN, RATIO_MAX = 0.55, 1.8  # ancho/alto razonable de una celda vista desde arriba
 
 
 class MatrixCalibration:
@@ -33,21 +34,32 @@ class MatrixCalibration:
         cols: int = GRID_COLS,
         rows: int = GRID_ROWS,
         rotation_offset: int = 0,
+        mirrored: bool = False,
     ) -> None:
         points = np.asarray(corners, dtype=np.float32).reshape(4, 2)
         if abs(rotation_offset) % 90 != 0:
             raise ValueError("rotation_offset debe ser multiplo de 90")
         # Un cuadrilatero valido es convexo (los cuatro giros van al mismo lado) y no es diminuto.
+        # Los giros positivos son el sentido de las agujas del reloj sobre la imagen.
         turns = [
-            np.cross(points[(i + 1) % 4] - points[i], points[(i + 2) % 4] - points[(i + 1) % 4])
+            float((points[(i + 1) % 4] - points[i])[0] * (points[(i + 2) % 4] - points[(i + 1) % 4])[1]
+                  - (points[(i + 1) % 4] - points[i])[1] * (points[(i + 2) % 4] - points[(i + 1) % 4])[0])
             for i in range(4)
         ]
         area = abs(float(cv2.contourArea(points)))
-        if not (all(t > 0 for t in turns) or all(t < 0 for t in turns)) or area < MIN_AREA_PX:
+        clockwise = all(t > 0 for t in turns)
+        counter = all(t < 0 for t in turns)
+        if not (clockwise or counter) or area < MIN_AREA_PX:
             raise ValueError(
                 "Las esquinas no forman un cuadrilatero valido. "
                 "Marcalas en orden: " + ", ".join(CORNER_NAMES) + "."
             )
+        if counter and not mirrored:
+            raise ValueError(
+                "Las esquinas quedaron en sentido ANTIHORARIO. Marcalas en el sentido de las agujas del reloj: "
+                + ", ".join(CORNER_NAMES) + ". (Si tu camara espeja la imagen, usa --espejo.)"
+            )
+        self.mirrored = bool(mirrored)
         self.corners = points
         self.cols = int(cols)
         self.rows = int(rows)
@@ -55,6 +67,23 @@ class MatrixCalibration:
         target = np.float32([[0, 0], [self.cols, 0], [self.cols, self.rows], [0, self.rows]])
         self.to_grid = cv2.getPerspectiveTransform(points, target)
         self.to_image = np.linalg.inv(self.to_grid)
+
+    def cell_ratio(self) -> float:
+        """Ancho / alto de una celda tal como se ve en la imagen. Con una camara cenital queda cerca de 1."""
+        c = self.corners
+        ancho = (np.linalg.norm(c[1] - c[0]) + np.linalg.norm(c[2] - c[3])) / 2 / self.cols
+        alto = (np.linalg.norm(c[3] - c[0]) + np.linalg.norm(c[2] - c[1])) / 2 / self.rows
+        return float(ancho / alto)
+
+    def revision(self) -> str | None:
+        """Aviso si la calibracion parece mal hecha (celdas muy alargadas), o None si se ve razonable."""
+        ratio = self.cell_ratio()
+        if RATIO_MIN <= ratio <= RATIO_MAX:
+            return None
+        return (
+            f"Las celdas se ven alargadas (ancho/alto = {ratio:.2f}). Revisa que marcaste las esquinas en el orden "
+            f"pedido y que el tablero tenga {self.cols} columnas y {self.rows} filas (--columnas / --filas)."
+        )
 
     @staticmethod
     def _project(matrix: np.ndarray, points) -> np.ndarray:
@@ -92,6 +121,7 @@ class MatrixCalibration:
             "cols": self.cols,
             "rows": self.rows,
             "rotation_offset": self.rotation_offset,
+            "mirrored": self.mirrored,
             "corners": [[round(float(x), 1), round(float(y), 1)] for x, y in self.corners],
         }
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -109,6 +139,7 @@ class MatrixCalibration:
                 cols=data.get("cols", GRID_COLS),
                 rows=data.get("rows", GRID_ROWS),
                 rotation_offset=data.get("rotation_offset", 0),
+                mirrored=data.get("mirrored", False),
             )
         except (ValueError, KeyError, TypeError) as error:
             print(f"AVISO: no se pudo usar {path.name} ({error}). Hay que recalibrar.")
@@ -144,6 +175,7 @@ def calibrate(
     cols: int = GRID_COLS,
     rows: int = GRID_ROWS,
     rotation_offset: int = 0,
+    mirrored: bool = False,
 ) -> MatrixCalibration | None:
     """Calibracion interactiva: congela la imagen y pide las cuatro esquinas del tablero.
 
@@ -175,11 +207,20 @@ def calibrate(
                 shown = state["frozen"].copy()
                 for index, point in enumerate(points):
                     cv2.circle(shown, point, 7, (0, 255, 255), cv2.FILLED, cv2.LINE_AA)
-                    cv2.putText(shown, f"{index + 1}", (point[0] + 10, point[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2, cv2.LINE_AA)
+                    cv2.putText(shown, f"{index + 1} {CORNER_NAMES[index]}", (point[0] + 10, point[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2, cv2.LINE_AA)
+                    if index > 0:
+                        cv2.line(shown, points[index - 1], point, (0, 255, 255), 1, cv2.LINE_AA)
                 if len(points) == 4:
                     try:
-                        MatrixCalibration(points, cols, rows, rotation_offset).draw(shown)
-                        lines = ["Revisa que la cuadricula coincida con el tablero", "Enter: guardar   |   Retroceso: quitar punto   |   R: repetir   |   Esc: cancelar"]
+                        preview = MatrixCalibration(points, cols, rows, rotation_offset, mirrored)
+                        preview.draw(shown)
+                        aviso = preview.revision()
+                        lines = [
+                            "Revisa que la cuadricula coincida con el tablero",
+                            "Enter: guardar   |   Retroceso: quitar punto   |   R: repetir   |   Esc: cancelar",
+                        ]
+                        if aviso:
+                            lines.insert(0, "OJO: " + aviso)
                     except ValueError as error:
                         lines = [str(error), "Retroceso: quitar punto   |   R: repetir   |   Esc: cancelar"]
                 else:
@@ -210,12 +251,14 @@ def calibrate(
                     state["frozen"] = None
             elif key == 13 and len(points) == 4:
                 try:
-                    calibration = MatrixCalibration(points, cols, rows, rotation_offset)
+                    calibration = MatrixCalibration(points, cols, rows, rotation_offset, mirrored)
                 except ValueError as error:
                     message = str(error)
                     continue
                 calibration.save(CALIBRATION_FILE)
                 print(f"Calibracion guardada en {CALIBRATION_FILE.name}")
+                if calibration.revision():
+                    print("AVISO: " + calibration.revision())
                 return calibration
     finally:
         cv2.setMouseCallback(window_name, lambda *_args: None)

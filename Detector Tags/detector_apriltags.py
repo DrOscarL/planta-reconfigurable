@@ -124,6 +124,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--columnas", type=int, default=GRID_COLS, help="Columnas de la matriz al calibrar")
     parser.add_argument("--filas", type=int, default=GRID_ROWS, help="Filas de la matriz al calibrar")
     parser.add_argument(
+        "--espejo",
+        action="store_true",
+        help="Solo si la camara muestra la imagen en espejo: permite marcar las esquinas en sentido antihorario",
+    )
+    parser.add_argument(
         "--mqtt",
         metavar="BROKER",
         nargs="?",
@@ -295,7 +300,12 @@ def draw_status(
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (frame.shape[1], 72), (10, 10, 10), cv2.FILLED)
     cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
-    matrix = f"calibrada {calibration.cols}x{calibration.rows}" if calibration else "SIN CALIBRAR (pulsa C)"
+    if calibration is None:
+        matrix = "SIN CALIBRAR (pulsa C)"
+    elif calibration.revision():
+        matrix = f"REVISAR {calibration.cols}x{calibration.rows} (pulsa C)"
+    else:
+        matrix = f"calibrada {calibration.cols}x{calibration.rows}"
     link = ""
     if publisher is not None:
         link = f"  |  MQTT: {'conectado' if publisher.conectado else 'sin conexion'} ({publisher.host})"
@@ -354,7 +364,7 @@ def main() -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
-    print("Camara iniciada. Presiona Q o Esc en la ventana para salir.")
+    print("Camara iniciada. Haz clic sobre la ventana del video (solo asi recibe las teclas): C calibra, Q o Esc sale.")
     window_name = "Detector universal de AprilTags"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
@@ -364,9 +374,11 @@ def main() -> int:
         print(f"Publicando la disposicion en {args.mqtt} -> {publisher.topico}")
 
     calibration = MatrixCalibration.load()
+    if calibration is not None and calibration.revision():
+        print("AVISO: " + calibration.revision() + " Pulsa C en la ventana para recalibrar.")
     if args.calibrar or calibration is None:
         # Sin calibracion tambien se puede detectar: Esc en la calibracion la omite.
-        calibration = calibrate(camera, window_name, args.columnas, args.filas) or calibration
+        calibration = calibrate(camera, window_name, args.columnas, args.filas, mirrored=args.espejo) or calibration
 
     fps = 0.0
     last_time = time.perf_counter()
@@ -405,7 +417,7 @@ def main() -> int:
                 fps = 0.0
                 last_time = time.perf_counter()
             if key in (ord("c"), ord("C")):
-                calibration = calibrate(camera, window_name, args.columnas, args.filas) or calibration
+                calibration = calibrate(camera, window_name, args.columnas, args.filas, mirrored=args.espejo) or calibration
                 fps = 0.0
                 last_time = time.perf_counter()
             if cv2.getWindowProperty(window_name, cv2.WND_PROP_VISIBLE) < 1:

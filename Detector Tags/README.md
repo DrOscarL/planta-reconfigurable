@@ -116,14 +116,20 @@ py -3.10 detector_apriltags.py --help
 Para saber en que celda esta cada cubo hay que calibrar la matriz una vez. Solo
 se repite si mueves la camara o el tablero.
 
-1. Ejecuta el detector. Si no hay calibracion guardada, la pide al iniciar;
-   tambien se puede con `--calibrar` o pulsando `C` durante la deteccion.
+1. Ejecuta el detector. Si no hay calibracion guardada (o la guardada no es valida), la pide al
+   iniciar; tambien se puede con `--calibrar` o pulsando `C` durante la deteccion.
+   **Las teclas solo llegan si la ventana del video esta en primer plano: haz clic sobre ella antes
+   de pulsar `C`, `ESPACIO`, `Enter`, etc.** Si tienes el cursor en la terminal o en VS Code, no pasa nada.
 2. Deja el tablero a la vista y sin tapar. Pulsa `ESPACIO` para congelar la imagen.
-3. Haz clic en las cuatro esquinas del borde exterior de la matriz, en este
-   orden y tal como se ve el tablero en el dashboard: arriba-izquierda,
-   arriba-derecha, abajo-derecha, abajo-izquierda. `Retroceso` quita el ultimo punto.
-4. Revisa que la cuadricula amarilla coincida con las celdas del tablero.
-   `Enter` guarda y `Esc` cancela.
+3. Haz clic en las cuatro esquinas del borde exterior de la matriz, **en el sentido de las agujas del
+   reloj**, empezando por la esquina que sera la celda fila 1, columna 1: arriba-izquierda,
+   arriba-derecha, abajo-derecha, abajo-izquierda (cada punto muestra su nombre). La primera arista
+   (de la esquina 1 a la 2) corre a lo largo de las **columnas**, y la segunda a lo largo de las
+   **filas**. `Retroceso` quita el ultimo punto. Si las marcas en sentido antihorario, el detector
+   lo rechaza (solo se admite con `--espejo`, para camaras que espejan la imagen).
+4. Revisa que la cuadricula amarilla coincida con las celdas del tablero. Si las celdas salen muy
+   alargadas, aparece un aviso `OJO`: casi siempre es el orden de las esquinas o que el tablero no tiene
+   7 columnas x 5 filas (usa `--columnas N --filas M`). `Enter` guarda y `Esc` cancela.
 
 La calibracion se guarda en `calibracion.json`. Ese archivo depende de tu camara
 y de donde pusiste el tablero, por eso no se sube al repositorio. La matriz es de

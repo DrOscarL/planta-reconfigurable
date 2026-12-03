@@ -83,6 +83,28 @@ def main() -> None:
         (Path(folder) / "roto.json").write_text("{ no es json", encoding="utf-8")
         assert MatrixCalibration.load(Path(folder) / "roto.json") is None
 
+    # Orden de las esquinas: el sentido horario es obligatorio, el antihorario solo con camara en espejo.
+    assert calibration.revision() is None and 0.8 < calibration.cell_ratio() < 1.6, calibration.cell_ratio()
+    tl, tr, br, bl = CAMERA_CORNERS
+    try:
+        MatrixCalibration([tl, bl, br, tr])
+        raise AssertionError("se acepto un orden antihorario sin --espejo")
+    except ValueError as error:
+        assert "ANTIHORARIO" in str(error), error
+    espejo = MatrixCalibration([tl, bl, br, tr], mirrored=True)
+    assert espejo.mirrored
+    with tempfile.TemporaryDirectory() as folder:
+        espejo.save(Path(folder) / "e.json")
+        assert MatrixCalibration.load(Path(folder) / "e.json").mirrored
+
+    # Caso real de una calibracion mal hecha: esquinas antihorarias de un tablero horizontal. En el orden
+    # correcto las celdas se ven razonables; en el orden equivocado quedan alargadas y se avisa.
+    real = [(280, 159), (269, 511), (1005, 500), (1019, 174)]
+    mal = MatrixCalibration(real, mirrored=True)
+    assert mal.revision() is not None and mal.cell_ratio() < 0.55, mal.cell_ratio()
+    bien = MatrixCalibration([real[0], real[3], real[2], real[1]])
+    assert bien.revision() is None, bien.cell_ratio()
+
     # Esquinas invalidas: cruzadas o diminutas.
     for bad in ([[0, 0], [10, 0], [0, 10], [10, 10]], [[0, 0], [5, 0], [5, 5], [0, 5]]):
         try:
