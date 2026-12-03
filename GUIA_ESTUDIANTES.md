@@ -99,9 +99,10 @@ Precauciones:
 
 ## 6. Verificar el cubo
 
-Al encender, el LED muestra **rojo, verde, azul y blanco** (casi 2 s). Eso prueba el LED sin
-necesitar red ni ID. Si no ves esos colores, ve a «Si el LED no responde». Después, mira el LED en
-este orden:
+Al encender, el LED muestra **rojo, verde, azul y blanco, en ese orden** (casi 2 s). Eso prueba el
+LED sin necesitar red ni ID. Si ves otros colores, o el rojo sale verde, el LED tiene otro orden de
+colores: escribe en el Monitor Serie `ledorden GRB` (ver «Si el LED no responde»). Después, mira el LED
+en este orden:
 
 | LED | Significa | Qué hacer |
 |---|---|---|
@@ -111,6 +112,27 @@ este orden:
 | Color del tipo, muy tenue | conectado y en su lugar, planta en pausa (`STOP`) | listo |
 | Color del tipo, pulsando | procesando (`RUN`) | — |
 | Amarillo fijo / parpadeando | esperando trabajo (`WAIT`) / producto bloqueado (`WARN`) | — |
+
+**Color de cada estación.** «Color del tipo» es el de la estación del cubo. Ninguna señal de estado es
+verde: el único verde de la tabla es el de la estación 5.
+
+| ID | Estación | Color del tipo |
+|---|---|---|
+| 0 | Alimentación | azul |
+| 1 | Transporte | naranja |
+| 2 | Almacén intermedio | celeste (cian) |
+| 3 y 4 | Mecanizado A y B | violeta |
+| 5 | Inspección | **verde** |
+| 6 | Empaquetado | naranja rojizo |
+| 7 | Salida | rosa |
+
+**¿Ves un verde parpadeando?** Depende de qué cubo sea:
+
+- **Cubo 5 (Inspección):** es el color de su estación. Pulsando suave = procesando (`RUN`); muy tenue
+  y fijo = planta en pausa (`STOP`).
+- **Cualquier otro cubo:** casi seguro es el **rojo parpadeando de «sin ID»** visto con los colores
+  cambiados (el LED es GRB). Escribe `ledorden GRB`: si desde entonces ves rojo, el LED era GRB y solo
+  falta ponerle ID (`id N`). Para confirmarlo, escribe `info` en el Monitor Serie.
 
 En el Monitor Serie, el comando `info` muestra el estado completo. Ejemplo de un cubo listo:
 
@@ -141,8 +163,9 @@ Sigue estos pasos en orden y detente cuando el LED funcione:
    alimentado a 5 V espera un «1» de unos 3,5 V y el ESP32-C3 entrega 3,3 V. Pon un diodo de silicio
    (1N4148 o 1N4007) en serie en el cable de 5V del LED, con la banda del diodo hacia el LED: baja la
    alimentación a unos 4,4 V y el LED pasa a leer bien los 3,3 V.
-5. **Colores cambiados** (por ejemplo verde en lugar de rojo): cambia `LED_ORDEN` en `config.h`
-   a `"GRB"` o `"BRG"`.
+5. **Colores cambiados** (por ejemplo verde en lugar de rojo): escribe en el Monitor Serie
+   `ledorden GRB` (o `BRG`, `RBG`...). El cubo lo guarda y repite la prueba de colores, que debe verse
+   rojo, verde, azul y blanco. Para dejarlo fijo en el programa, cambia `LED_ORDEN` en `config.h`.
 
 ## 7. Probar con el gemelo
 

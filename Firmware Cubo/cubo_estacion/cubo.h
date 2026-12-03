@@ -97,6 +97,24 @@ int leerKhzLed() {
   return khz == 400 ? 400 : 800;
 }
 
+// Orden de los colores del LED: tres letras R, G y B, cada una una sola vez ("RGB", "GRB", "BRG"...).
+bool ordenLedValido(const String &orden) {
+  return orden.length() == 3 && orden.indexOf('R') >= 0 && orden.indexOf('G') >= 0 && orden.indexOf('B') >= 0;
+}
+
+String leerOrdenLed() {
+  memoria.begin("cubo", true);
+  String orden = memoria.getString("ledorden", LED_ORDEN);
+  memoria.end();
+  return ordenLedValido(orden) ? orden : String(LED_ORDEN);
+}
+
+void guardarOrdenLed(const String &orden) {
+  memoria.begin("cubo", false);
+  memoria.putString("ledorden", orden);
+  memoria.end();
+}
+
 void guardarAjusteLed(const char *clave, int valor) {
   memoria.begin("cubo", false);
   memoria.putInt(clave, valor);

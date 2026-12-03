@@ -100,8 +100,9 @@ void pruebaLed() {
 }
 
 void iniciarLed() {
-  led.begin(leerPinLed(), leerKhzLed(), LED_ORDEN, LED_BRILLO);
-  Serial.printf("LED WS2811: GPIO %d · %d kHz · orden %s\n", led.pin(), led.khz(), LED_ORDEN);
+  const String orden = leerOrdenLed();
+  led.begin(leerPinLed(), leerKhzLed(), orden.c_str(), LED_BRILLO);
+  Serial.printf("LED WS2811: GPIO %d · %d kHz · orden %s\n", led.pin(), led.khz(), orden.c_str());
 }
 
 void actualizarLed() {
@@ -146,6 +147,17 @@ void atenderSerie() {
     } else {
       Serial.println("GPIO no valido. Usa 0, 1, 3, 4, 5, 6, 7, 10, 20 o 21");
     }
+  } else if (linea.startsWith("ledorden ")) {
+    String orden = linea.substring(9);
+    orden.trim();
+    orden.toUpperCase();
+    if (ordenLedValido(orden)) {
+      guardarOrdenLed(orden);
+      iniciarLed();
+      pruebaLed();
+    } else {
+      Serial.println("El orden son las tres letras R, G y B, sin repetir. Por ejemplo: ledorden GRB");
+    }
   } else if (linea.startsWith("ledkhz ")) {
     const int khz = linea.substring(7).toInt();
     if (khz == 400 || khz == 800) {
@@ -176,7 +188,8 @@ void setup() {
 #if LED_PRUEBA_ARRANQUE
   pruebaLed();
 #endif
-  Serial.println("Comandos: id N · led · ledpin N · ledkhz 400|800 · info · reset");
+  Serial.println("Comandos: id N · led · ledpin N · ledkhz 400|800 · ledorden RGB|GRB|BRG... · info · reset");
+  Serial.println("La prueba de arranque muestra ROJO, VERDE, AZUL y BLANCO. Si el rojo se ve verde, usa: ledorden GRB");
 
   cuboId = CUBO_ID_FIJO >= 0 ? CUBO_ID_FIJO : leerIdGuardado();
   if (CUBO_ID_FIJO >= 0) guardarId(CUBO_ID_FIJO);

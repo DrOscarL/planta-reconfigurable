@@ -6,6 +6,9 @@
   anota el GPIO y la velocidad que decía el monitor en ese momento. Luego ponlos en cubo_estacion/config.h
   (LED_PIN y LED_KHZ) o, con el programa completo ya grabado, con los comandos "ledpin N" y "ledkhz N".
 
+  Si el LED enciende pero el ROJO se ve verde (o los colores salen cambiados), su orden de colores
+  no es RGB: en el programa completo usa el comando "ledorden GRB" (o BRG) y repite hasta que coincidan.
+
   Si no enciende en ningún pin:
    - Revisar la alimentación (5V), la tierra común (GND) y que el cable de datos (DI) no esté en el pin 3.3.
    - Si todo está bien, el WS2811 alimentado a 5 V puede no leer el "1" de 3,3 V del ESP32:
