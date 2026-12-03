@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ESTACIONES, MATRIZ } from './estaciones.js';
 import { frente } from './grafo.js';
-import { construirEquipo } from './equipos.js';
+import { construirEquipo, cartonAbierto } from './equipos.js';
 
 const LED = {
   RUN: null, // color del tipo
@@ -60,7 +60,11 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
   const vistasProducto = new Map(); // id producto → mesh
   const geoProducto = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   const VEL_CINTA = 0.7; // celdas por segundo: sube o baja para ir más rápido o más lento
-  const saliendo = []; // productos que ya salieron de la planta y aún se deslizan hacia la tarima
+  // Cajas grandes que salen llenas de Empaquetado hacia la tarima de Salida (llevan dentro sus productos).
+  const cajasViajeras = [];
+  const matCarton = new THREE.MeshStandardMaterial({ color: 0xc8935a, roughness: 0.85 });
+  const geoTapa = new THREE.BoxGeometry(0.28, 0.02, 0.28);
+  let reiniciando = false;
 
   function etiqueta(texto, color) {
     const lienzo = document.createElement('canvas');
@@ -198,9 +202,13 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
   function actualizarProductos(productos, dt) {
     const vivos = new Set();
     const ocupacion = new Map();
+    const salen = []; // productos que dejan Empaquetado en este cuadro
+    const idEmp = idDeTipo('PACKING');
+    const idSal = idDeTipo('OUTPUT');
     for (const pr of productos) {
       const v = vistas.get(pr.estacion);
       if (!v) continue;
+      if (pr.estacion === idSal) continue; // a Salida no llegan sueltos: salen dentro de la caja grande
       vivos.add(pr.id);
       const k = ocupacion.get(pr.estacion) ?? 0;
       ocupacion.set(pr.estacion, k + 1);
@@ -209,6 +217,7 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
       let malla = vistasProducto.get(pr.id);
       if (!malla) {
         malla = new THREE.Mesh(geoProducto, new THREE.MeshStandardMaterial({ color: ETAPA.crudo, roughness: 0.4 }));
+        malla.userData.esProducto = true;
         malla.position.copy(objetivo);
         grupoProductos.add(malla);
         vistasProducto.set(pr.id, malla);
@@ -222,32 +231,81 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
     for (const [id, malla] of vistasProducto) {
       if (vivos.has(id)) continue;
       vistasProducto.delete(id);
-      if (malla.userData.estacion === 7 && vistas.has(7)) saliendo.push(malla);
+      // Un producto que deja Empaquetado (va a Salida) viaja dentro de la caja grande, no por el aire.
+      if (!reiniciando && idEmp !== null && malla.userData.estacion === idEmp) salen.push(malla);
       else { grupoProductos.remove(malla); malla.material.dispose(); }
     }
-    deslizarSalientes(dt);
+    if (salen.length) despacharCaja(salen, idEmp);
+    moverCajas(dt, idEmp, idSal);
   }
 
-  // Lleva hasta la tarima de Salida los productos que ya salieron de la planta y los quita al llegar.
-  function deslizarSalientes(dt) {
-    const v = vistas.get(7);
-    for (let i = saliendo.length - 1; i >= 0; i--) {
-      const m = saliendo[i];
-      const meta = v ? v.equipo.grupo.localToWorld(new THREE.Vector3(0, 0.44, 0.13)) : m.position;
-      const falta = meta.clone().sub(m.position);
-      if (falta.length() < 0.03) {
-        grupoProductos.remove(m);
-        m.material.dispose();
-        saliendo.splice(i, 1);
-      } else {
-        m.position.addScaledVector(falta, Math.min(1, (VEL_CINTA * dt) / falta.length()));
+  // Id de la estación de un tipo (PACKING, OUTPUT) en la disposición actual, o null si no está.
+  function idDeTipo(tipo) {
+    for (const [id, v] of vistas) if (v.def.type === tipo) return id;
+    return null;
+  }
+
+  // La caja grande de Empaquetado sale llena: se crea una caja viajera con los productos dentro.
+  function despacharCaja(salen, idEmp) {
+    const vp = vistas.get(idEmp);
+    if (!vp) { for (const m of salen) { grupoProductos.remove(m); m.material.dispose(); } return; }
+    // Los productos que salen casi a la vez (mismo lote) van en la misma caja.
+    let caja = cajasViajeras.find((c) => c.userData.pausa > 0);
+    if (!caja) {
+      caja = cartonAbierto(matCarton);
+      const tapa = new THREE.Mesh(geoTapa, matCarton);
+      tapa.position.y = 0.09;
+      caja.add(tapa);
+      caja.position.copy(vp.equipo.grupo.localToWorld(new THREE.Vector3(0, 0.27, 0.12)));
+      caja.rotation.y = vp.equipo.grupo.rotation.y;
+      caja.userData = { origen: caja.position.clone(), pausa: 0.8, llego: false, libre: false, espera: 1.5 };
+      grupoProductos.add(caja);
+      cajasViajeras.push(caja);
+      vp.equipo.caja.visible = false; // la caja de la mesa es la que se va
+    }
+    caja.updateMatrixWorld(true);
+    for (const m of salen) caja.attach(m);
+  }
+
+  function quitarCaja(i) {
+    const c = cajasViajeras[i];
+    grupoProductos.remove(c);
+    c.traverse((o) => { if (o.userData.esProducto) o.material.dispose(); });
+    cajasViajeras.splice(i, 1);
+  }
+
+  // Avanza las cajas llenas por la cinta hasta Salida; al llegar se descargan y se quitan.
+  function moverCajas(dt, idEmp, idSal) {
+    const vp = vistas.get(idEmp);
+    const vs = vistas.get(idSal);
+    for (let i = cajasViajeras.length - 1; i >= 0; i--) {
+      const c = cajasViajeras[i];
+      const d = c.userData;
+      if (!vs) { if (vp) vp.equipo.caja.visible = true; quitarCaja(i); continue; }
+      if (d.pausa > 0) { d.pausa -= dt; continue; } // espera un instante por si salen más productos del lote
+      if (d.llego) {
+        d.espera -= dt;
+        if (d.espera <= 0) quitarCaja(i);
+        continue;
+      }
+      const meta = vs.equipo.grupo.localToWorld(new THREE.Vector3(0, 0.2, -0.2));
+      const falta = meta.clone().sub(c.position);
+      if (falta.length() < 0.02) d.llego = true;
+      else c.position.addScaledVector(falta, Math.min(1, (VEL_CINTA * dt) / falta.length()));
+      if (!d.libre && c.position.distanceTo(d.origen) > 0.45) { // ya despejó la mesa: entra una caja vacía
+        d.libre = true;
+        if (vp) vp.equipo.caja.visible = true;
       }
     }
   }
 
   function limpiarProductos() {
+    reiniciando = true;
     actualizarProductos([], 0);
-    for (const m of saliendo.splice(0)) { grupoProductos.remove(m); m.material.dispose(); }
+    reiniciando = false;
+    const vp = vistas.get(idDeTipo('PACKING'));
+    if (vp) vp.equipo.caja.visible = true;
+    while (cajasViajeras.length) quitarCaja(cajasViajeras.length - 1);
   }
 
   // Selección con clic (sin arrastre)
