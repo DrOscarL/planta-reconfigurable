@@ -58,8 +58,11 @@ todas las partes.
 ### Detector
 
 ```powershell
-py -3.10 detector_apriltags.py --mqtt mqtts://CLUSTER:8883 --usuario cubos --clave "la-clave" --families tag36h11
+py -3.10 detector_apriltags.py --mqtt mqtts://CLUSTER:8883 --usuario cubos --families tag36h11
 ```
+
+El detector pide la clave sin mostrarla (o la toma de la variable de entorno `PLANTA_MQTT_CLAVE`), de modo
+que no queda escrita en la terminal ni en su historial.
 
 ### Emulador (cubos que faltan)
 

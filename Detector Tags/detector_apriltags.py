@@ -7,6 +7,7 @@ No estima distancias, por lo que no hace falta indicar el tamano fisico del tag.
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import sys
 import time
@@ -131,7 +132,12 @@ def parse_args() -> argparse.Namespace:
         "tambien acepta mqtt://localhost:1883",
     )
     parser.add_argument("--usuario", default="", help="Usuario del broker MQTT (si lo pide)")
-    parser.add_argument("--clave", default="", help="Clave del broker MQTT")
+    parser.add_argument(
+        "--clave",
+        default="",
+        help="Clave del broker MQTT. Si se omite con --usuario, se toma de la variable PLANTA_MQTT_CLAVE "
+        "o se pide sin mostrarla (recomendado: asi no queda en el historial)",
+    )
     parser.add_argument("--prefijo", default="droscarl/planta", help="Raiz de los topicos (igual que en cubos y gemelo)")
     return parser.parse_args()
 
@@ -334,6 +340,11 @@ def open_camera(index: int, width: int, height: int) -> cv2.VideoCapture:
 def main() -> int:
     args = parse_args()
     families = list(dict.fromkeys(args.families))
+    if args.mqtt and args.usuario and not args.clave:
+        # La clave se toma del entorno o se pide sin mostrarla: asi no queda en el historial de la terminal.
+        args.clave = os.environ.get("PLANTA_MQTT_CLAVE") or getpass.getpass(
+            f"Clave MQTT del usuario '{args.usuario}': "
+        )
     print("Creando detectores para:", ", ".join(families))
     pupil_detectors, opencv_detector = create_detectors(families)
 

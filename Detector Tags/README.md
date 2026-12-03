@@ -47,6 +47,33 @@ py -3.10 detector_apriltags.py --mqtt --families tag36h11
 `droscarl/planta`, los mismos de los cubos y del gemelo web. Otras opciones: `--mqtt
 mqtt://localhost:1883` (modo local), `--usuario`, `--clave` y `--prefijo`.
 
+Con un broker que pide usuario y clave (HiveMQ Cloud, ver `Integracion/HIVEMQ.md`), usa solo `--usuario`:
+el detector **pide la clave sin mostrarla** y asi no queda en el historial de la terminal. Tambien se
+puede dejar en la variable de entorno `PLANTA_MQTT_CLAVE`.
+
+```powershell
+py -3.10 detector_apriltags.py --mqtt mqtts://CLUSTER:8883 --usuario cubos --families tag36h11
+```
+
+## Prueba de punta a punta con la camara cenital
+
+1. **Camara fija y cenital**, con el tablero completo a la vista y luz pareja (sin reflejos sobre los tags).
+   Cierra cualquier otra ventana del detector: dos programas no pueden usar la misma camara.
+2. **Identifica la familia de los tags**: ejecuta `py -3.10 detector_apriltags.py` sin opciones; cada
+   etiqueta muestra su familia (`tag36h11`, etc.). Despues usa `--families` con esa familia.
+3. **Calibra la matriz** (seccion «Calibracion de la matriz»). Comprueba que la cuadricula amarilla
+   coincida con las celdas del tablero.
+4. **Verifica las lecturas antes de publicar**: pon un cubo en una celda conocida y comprueba que la
+   etiqueta diga esa fila y columna (la celda de arriba a la izquierda es fila 1, columna 1) y que el
+   giro sea correcto: un tag que se lee derecho da 0 y cada giro antihorario del cubo suma 90.
+5. **Publica**: ejecuta el comando de arriba con tu clave de HiveMQ. La barra superior debe decir
+   `MQTT: conectado`.
+6. **Mira el gemelo** (con el usuario `gemelo`): debe decir «Nueva disposicion recibida desde la camara»
+   y mostrar los cubos en sus celdas, con su orientacion. Cada cubo debe mostrar `sucesores` mayor que
+   0 al escribir `info` en su Monitor Serie (la Salida muestra 0).
+7. **Mueve y gira un cubo**: el gemelo debe actualizarse unos 0,8 s despues de que lo sueltes. Si un cubo
+   queda fuera del camino de Alimentacion a Salida, su LED parpadea en ambar.
+
 Con la matriz calibrada, el detector publica en `droscarl/planta/topologia` (mensaje retenido) la lista
 de cubos 0 a 7 que estan dentro de la matriz, con fila y columna **desde 0** y su giro. Solo
 publica cuando la disposicion cambia y se mantiene igual 0,8 s. La barra superior indica si la
