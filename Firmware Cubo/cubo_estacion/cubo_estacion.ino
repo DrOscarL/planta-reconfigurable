@@ -127,7 +127,30 @@ void atenderSerie() {
   if (!Serial.available()) return;
   String linea = Serial.readStringUntil('\n');
   linea.trim();
-  if (linea.startsWith("id ")) {
+  if (linea == "wifi" && cuboId >= 0) {
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.printf("WiFi conectado: canal %d, RSSI %d dBm, MQTT %s\n",
+                    (int)WiFi.channel(), (int)WiFi.RSSI(), mqtt.connected() ? "conectado" : "desconectado");
+      return;
+    }
+    WiFi.mode(WIFI_OFF);
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+#ifdef CUBO_WIFI_TX_POWER
+    WiFi.setTxPower(CUBO_WIFI_TX_POWER);  // apagar la radio revierte la potencia: se vuelve a aplicar
+#endif
+    const int redes = WiFi.scanNetworks(false, true);
+    if (redes < 0) Serial.printf("WiFi escaneo fallido: %d\n", redes);
+    else Serial.printf("WiFi escaneo: %d redes\n", redes);
+    for (int i = 0; i < redes; i++) {
+      if (WiFi.SSID(i) == WIFI_SSID) {
+        Serial.printf("WiFi red configurada visible: canal %d, RSSI %d dBm\n",
+                      (int)WiFi.channel(i), (int)WiFi.RSSI(i));
+      }
+    }
+    WiFi.scanDelete();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  } else if (linea.startsWith("id ")) {
     const int id = linea.substring(3).toInt();
     if (id >= 0 && id <= 7) {
       guardarId(id);
@@ -188,7 +211,7 @@ void setup() {
 #if LED_PRUEBA_ARRANQUE
   pruebaLed();
 #endif
-  Serial.println("Comandos: id N · led · ledpin N · ledkhz 400|800 · ledorden RGB|GRB|BRG... · info · reset");
+  Serial.println("Comandos: id N · wifi · led · ledpin N · ledkhz 400|800 · ledorden RGB|GRB|BRG... · info · reset");
   Serial.println("La prueba de arranque muestra ROJO, VERDE, AZUL y BLANCO. Si el rojo se ve verde, usa: ledorden GRB");
 
   cuboId = CUBO_ID_FIJO >= 0 ? CUBO_ID_FIJO : leerIdGuardado();
@@ -204,8 +227,15 @@ void setup() {
   cargarParametros();
   Serial.printf("Cubo %d · %s · firmware %s\n", cuboId, tipo().type, FW_VERSION);
 
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    const auto motivo = (wifi_err_reason_t)info.wifi_sta_disconnected.reason;
+    Serial.printf("WiFi desconectado: %d (%s)\n", (int)motivo, WiFi.STA.disconnectReasonName(motivo));
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+#ifdef CUBO_WIFI_TX_POWER
+  WiFi.setTxPower(CUBO_WIFI_TX_POWER);
+#endif
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 #if MQTT_TLS
   wifiClient.setInsecure();

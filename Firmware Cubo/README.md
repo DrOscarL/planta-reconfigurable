@@ -69,6 +69,12 @@ También se puede fijar el ID en `config.h` con `CUBO_ID_FIJO` antes de grabar c
 Comando `info` en el Monitor Serie: muestra tipo, modo, marcha, estado, productos dentro, capacidad
 y cantidad de sucesores (útil para comprobar que la topología llegó).
 
+Comando `wifi` en el Monitor Serie: si el cubo está conectado, muestra canal, señal y estado de MQTT; si no,
+escanea las redes, indica si la red configurada es visible y reintenta conectar. Cada desconexión del WiFi se
+informa con su código y nombre (por ejemplo `201 (NO_AP_FOUND)`). Si el cubo no consigue conectar, se puede
+bajar la potencia del WiFi con `#define CUBO_WIFI_TX_POWER WIFI_POWER_8_5dBm` en `secretos.h`. La tabla de
+códigos está en `GUIA_ESTUDIANTES.md`.
+
 Los tópicos y formatos están en `Integracion/CONTRATO_MQTT.md`.
 
 ## Conexión del LED

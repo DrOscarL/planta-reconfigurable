@@ -173,6 +173,32 @@ Sigue estos pasos en orden y detente cuando el LED funcione:
    `ledorden GRB` (o `BRG`, `RBG`...). El cubo lo guarda y repite la prueba de colores, que debe verse
    rojo, verde, azul y blanco. Para dejarlo fijo en el programa, cambia `LED_ORDEN` en `config.h`.
 
+### Si el cubo no conecta al WiFi
+
+El LED parpadea en blanco mientras el cubo no consigue conectar. Para saber por qué:
+
+1. Mira el Monitor Serie: cada vez que el WiFi falla o se cae, el cubo escribe una línea como
+   `WiFi desconectado: 201 (NO_AP_FOUND)`. El número y el nombre dicen la causa:
+
+   | Código | Nombre | Qué suele significar |
+   |---|---|---|
+   | 201 | `NO_AP_FOUND` | no ve la red: nombre mal escrito (mayúsculas incluidas), red de 5 GHz o fuera de alcance |
+   | 202 | `AUTH_FAIL` | clave incorrecta |
+   | 15 | `4WAY_HANDSHAKE_TIMEOUT` | clave incorrecta o señal muy débil |
+   | 204 | `HANDSHAKE_TIMEOUT` | igual que el anterior |
+   | 2 | `AUTH_EXPIRE` | la autenticación venció: señal débil o clave incorrecta |
+   | 200 | `BEACON_TIMEOUT` | perdió la señal del router |
+   | 205 | `CONNECTION_FAIL` | el router rechazó la conexión |
+
+2. Escribe `wifi` en el Monitor Serie. Si el cubo está conectado, muestra el canal, la señal (RSSI) y si
+   MQTT está conectado. Si no lo está, escanea las redes, indica si **tu red es visible** (con su canal y
+   señal) y vuelve a intentar conectar.
+3. Revisa que la red sea de **2,4 GHz** (con el hotspot del iPhone, activa «Maximizar compatibilidad»),
+   que no aísle a los dispositivos entre sí y que `WIFI_SSID` y `WIFI_PASSWORD` de `secretos.h` estén bien.
+4. Si la red y la clave están bien y sigue cayéndose, baja la potencia del WiFi: algunas ESP32-C3
+   SuperMini no conectan a potencia completa. En `secretos.h` agrega
+   `#define CUBO_WIFI_TX_POWER WIFI_POWER_8_5dBm` y vuelve a grabar.
+
 ## 7. Probar con el gemelo
 
 1. Abrir el gemelo: https://droscarl.github.io/planta-reconfigurable/ y pulsar **Conectar**.
