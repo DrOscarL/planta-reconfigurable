@@ -59,6 +59,8 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
   let vistas = new Map(); // id → { equipo, originales, pos, def }
   const vistasProducto = new Map(); // id producto → mesh
   const geoProducto = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  const VEL_CINTA = 0.7; // celdas por segundo: sube o baja para ir más rápido o más lento
+  const saliendo = []; // productos que ya salieron de la planta y aún se deslizan hacia la tarima
 
   function etiqueta(texto, color) {
     const lienzo = document.createElement('canvas');
@@ -212,18 +214,40 @@ export function crearEscena(contenedor, { alSeleccionar = () => {} } = {}) {
         vistasProducto.set(pr.id, malla);
       }
       malla.material.color.setHex(ETAPA[pr.etapa] ?? ETAPA.crudo);
-      malla.position.lerp(objetivo, 1 - Math.exp(-dt * 9));
+      malla.userData.estacion = pr.estacion;
+      const falta = objetivo.clone().sub(malla.position);
+      const largo = falta.length();
+      if (largo > 1e-4) malla.position.addScaledVector(falta, Math.min(1, (VEL_CINTA * dt) / largo));
     }
     for (const [id, malla] of vistasProducto) {
       if (vivos.has(id)) continue;
-      grupoProductos.remove(malla);
-      malla.material.dispose();
       vistasProducto.delete(id);
+      if (malla.userData.estacion === 7 && vistas.has(7)) saliendo.push(malla);
+      else { grupoProductos.remove(malla); malla.material.dispose(); }
+    }
+    deslizarSalientes(dt);
+  }
+
+  // Lleva hasta la tarima de Salida los productos que ya salieron de la planta y los quita al llegar.
+  function deslizarSalientes(dt) {
+    const v = vistas.get(7);
+    for (let i = saliendo.length - 1; i >= 0; i--) {
+      const m = saliendo[i];
+      const meta = v ? v.equipo.grupo.localToWorld(new THREE.Vector3(0, 0.44, 0.13)) : m.position;
+      const falta = meta.clone().sub(m.position);
+      if (falta.length() < 0.03) {
+        grupoProductos.remove(m);
+        m.material.dispose();
+        saliendo.splice(i, 1);
+      } else {
+        m.position.addScaledVector(falta, Math.min(1, (VEL_CINTA * dt) / falta.length()));
+      }
     }
   }
 
   function limpiarProductos() {
     actualizarProductos([], 0);
+    for (const m of saliendo.splice(0)) { grupoProductos.remove(m); m.material.dispose(); }
   }
 
   // Selección con clic (sin arrastre)

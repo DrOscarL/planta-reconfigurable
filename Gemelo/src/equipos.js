@@ -150,7 +150,13 @@ const EQUIPOS = {
     u.caja([0.6, 0.015, 0.6], [0, 0.185, 0], acento);
     const carton = mat(0xc8935a, { roughness: 0.85 });
     u.caja([0.26, 0.16, 0.26], [0, 0.27, 0.12], carton);
-    for (const [x, z, ry] of [[-0.14, 0.12, 0.5], [0.14, 0.12, -0.5]]) u.caja([0.02, 0.1, 0.26], [x, 0.38, z], carton).rotation.z = ry;
+    const solapas = [[-0.14, 0.12, 0.5], [0.14, 0.12, -0.5]].map(([x, z, ry]) => {
+      const s = u.caja([0.02, 0.1, 0.26], [x, 0.38, z], carton);
+      s.rotation.z = ry;
+      return s;
+    });
+    const tapa = u.caja([0.28, 0.02, 0.28], [0, 0.36, 0.12], carton); // tapa que cierra la caja
+    tapa.visible = false;
     for (const x of [-0.27, 0.27]) u.caja([0.035, 0.66, 0.035], [x, 0.33, 0.12], mat(0x7f8d93));
     u.caja([0.6, 0.05, 0.08], [0, 0.66, 0.12], mat(0x7f8d93));
     const prensa = u.caja([0.24, 0.04, 0.24], [0, 0.55, 0.12], acento);
@@ -158,8 +164,14 @@ const EQUIPOS = {
     const senal = torreDeSenal(u, [0.33, 0, -0.33], 0.5);
     return {
       ...senal,
-      puestos: (k) => new THREE.Vector3(-0.14 + 0.14 * (k % 3), 0.24 + 0.1 * Math.floor(k / 3), -0.18),
-      animar(estado, t) { prensa.position.y = estado === 'RUN' ? 0.47 + 0.08 * (0.5 + 0.5 * Math.cos(t * 4)) : 0.55; },
+      // el producto va dentro de la caja
+      puestos: (k) => new THREE.Vector3(-0.08 + 0.08 * (k % 3), 0.25 + 0.1 * Math.floor(k / 3), 0.12),
+      animar(estado) {
+        const empacando = estado === 'RUN';
+        tapa.visible = empacando;
+        for (const s of solapas) s.visible = !empacando;
+        prensa.position.y = empacando ? 0.39 : 0.55; // la prensa baja y aprieta la tapa
+      },
     };
   },
 
