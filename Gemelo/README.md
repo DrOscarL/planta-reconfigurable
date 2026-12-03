@@ -26,8 +26,9 @@ compartir un enlace que conecta solo.
 **Sobre el broker público.** Funciona sin registrarse, pero cualquiera que conozca el prefijo
 puede leer y enviar mensajes. Para la demostración basta; para el curso conviene un broker propio
 con usuario y clave (HiveMQ Cloud o EMQX Cloud tienen planes gratuitos). En ese caso se cambian el
-broker y las credenciales en `Firmware Cubo/cubo_estacion/config.h`, en el gemelo y en los
-argumentos del detector y del emulador.
+broker y las credenciales en `Firmware Cubo/cubo_estacion/secretos.h`, en el gemelo y en los
+argumentos del detector y del emulador. Para HiveMQ Cloud, con los valores de cada parte, ver
+[`Integracion/HIVEMQ.md`](../Integracion/HIVEMQ.md).
 
 ### Activar GitHub Pages (una sola vez)
 

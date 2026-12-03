@@ -32,10 +32,12 @@ decide qué proceso ejecuta.
 2. Instalar las bibliotecas **PubSubClient** y **ArduinoJson** (versión 7). El LED lo maneja
    `cubo_estacion/led.h`; no hace falta Adafruit NeoPixel.
 3. Placa: `ESP32C3 Dev Module`. Activar `USB CDC On Boot: Enabled` para ver el Monitor Serie.
-4. Editar `cubo_estacion/config.h`: red WiFi (con salida a internet), broker y pin del LED. Por
-   defecto los cubos usan el broker en la nube `broker.emqx.io` con TLS y el prefijo
-   `droscarl/planta`, los mismos del gemelo web y del detector. Para el modo local sin internet:
-   `MQTT_HOST` = IP del notebook, `MQTT_PORT` = 1883, `MQTT_TLS` = 0.
+4. Copiar `cubo_estacion/secretos.ejemplo.h` como `cubo_estacion/secretos.h` y completarlo con la red
+   WiFi (con salida a internet) y el broker. `secretos.h` no se sube a GitHub; `config.h` solo trae los
+   valores por defecto. Sin `secretos.h`, los cubos usan el broker público `broker.emqx.io` con TLS y el
+   prefijo `droscarl/planta`, los mismos del gemelo web y del detector. Para el curso se recomienda
+   HiveMQ Cloud (puerto 8883, TLS, usuario y clave): ver `Integracion/HIVEMQ.md`. Para el modo local
+   sin internet: `MQTT_HOST` = IP del notebook, `MQTT_PORT` = 1883, `MQTT_TLS` = 0.
 
 ## Grabar los ocho cubos
 

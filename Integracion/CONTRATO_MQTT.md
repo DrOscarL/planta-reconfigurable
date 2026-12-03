@@ -11,7 +11,8 @@ nuevo (por ejemplo PLCnext) debe respetar estos tópicos y formatos.
 ```
 
 - **Broker**: por defecto en la nube, `broker.emqx.io`, con TLS: puerto `8883` para cubos,
-  detector y emulador, y `wss://broker.emqx.io:8084/mqtt` para el navegador. Como respaldo sin
+  detector y emulador, y `wss://broker.emqx.io:8084/mqtt` para el navegador. Para el curso se
+  recomienda **HiveMQ Cloud** (con usuario y clave; ver `HIVEMQ.md`). Como respaldo sin
   internet, Mosquitto en el notebook (`1883` y `ws://…:9001`, ver `mosquitto.conf`).
 - **Prefijo**: todos los tópicos cuelgan de una raíz común, por defecto `droscarl/planta`. En este
   documento se escribe `planta/…` por brevedad: el tópico real es `droscarl/planta/…`.

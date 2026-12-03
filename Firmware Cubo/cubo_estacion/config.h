@@ -1,27 +1,54 @@
-// Configuración común a los ocho cubos. Edita la red y el broker antes de grabar.
+// Configuración común a los ocho cubos.
+//
+// Los datos propios de cada equipo (red WiFi, y usuario y clave del broker) NO se escriben aquí:
+// van en "secretos.h", que no se sube a GitHub. Copia secretos.ejemplo.h como secretos.h y edítalo.
+// Lo que no definas en secretos.h usa los valores por defecto de este archivo.
 #pragma once
 
-// Red WiFi con salida a internet
+#if __has_include("secretos.h")
+#include "secretos.h"
+#endif
+
+// Red WiFi con salida a internet (el ESP32-C3 solo ve redes de 2,4 GHz)
+#ifndef WIFI_SSID
 #define WIFI_SSID     "RedPlanta"
+#endif
+#ifndef WIFI_PASSWORD
 #define WIFI_PASSWORD "cambiar-clave"
+#endif
 
 // Broker MQTT en la nube (conexión cifrada TLS).
 // Por defecto, el broker público de EMQX: funciona sin cuenta, pero cualquiera puede leer los
-// tópicos. Para el curso conviene un broker propio con usuario y clave (HiveMQ Cloud o EMQX Cloud).
+// tópicos. Para el curso conviene un broker propio con usuario y clave: HiveMQ Cloud
+// (ver Integracion/HIVEMQ.md; puerto 8883, TLS activado, usuario y clave obligatorios).
+#ifndef MQTT_HOST
 #define MQTT_HOST     "broker.emqx.io"
+#endif
+#ifndef MQTT_PORT
 #define MQTT_PORT     8883                   // 8883 = TLS · 1883 = sin cifrar (broker local)
+#endif
+#ifndef MQTT_TLS
 #define MQTT_TLS      1                      // 1 = cifrado, 0 = sin cifrar
+#endif
+#ifndef MQTT_USUARIO
 #define MQTT_USUARIO  ""                     // vacío si el broker no pide usuario
+#endif
+#ifndef MQTT_CLAVE
 #define MQTT_CLAVE    ""
+#endif
 
 // Raíz de todos los tópicos. Debe ser la MISMA en el gemelo, el detector y el emulador.
 // En un broker público evita que otra planta comparta los mismos tópicos.
+#ifndef PREFIJO
 #define PREFIJO       "droscarl/planta"
+#endif
 
 // ID del cubo (= ID del AprilTag de la tapa, 0 a 7).
 //  -1: se usa el ID guardado en memoria, que se fija desde el Monitor Serie con "id 3".
-//  0..7: fuerza ese ID al grabar (útil si grabas cada cubo por separado).
+//  0..7: fuerza ese ID al grabar (útil si grabas cada cubo por separado; se define en secretos.h).
+#ifndef CUBO_ID_FIJO
 #define CUBO_ID_FIJO  -1
+#endif
 
 // LED WS2811 (módulo "WS2811 Breakout": pines 5V, DI, GND). Estos valores se pueden probar sin volver
 // a grabar desde el Monitor Serie: ledpin N, ledkhz 400|800 y led (ver GUIA_ESTUDIANTES.md).

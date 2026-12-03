@@ -81,13 +81,19 @@ Precauciones:
 
 1. Abrir `Firmware Cubo/cubo_estacion/cubo_estacion.ino`. Se abren varias pestañas; cada una
    tiene una parte del programa (la lógica de cada estación está en `procesos.h`).
-2. En la pestaña `config.h`, escribir la red WiFi del laboratorio (debe tener internet):
+2. En la carpeta del programa, copiar `secretos.ejemplo.h` como `secretos.h` y completarlo con la red
+   WiFi (con internet, de 2,4 GHz) y los datos del broker que indique el profesor (por ejemplo
+   HiveMQ Cloud, ver [`Integracion/HIVEMQ.md`](Integracion/HIVEMQ.md)):
    ```cpp
    #define WIFI_SSID     "nombre-de-la-red"
    #define WIFI_PASSWORD "clave-de-la-red"
+   #define MQTT_HOST     "xxxxxxxxxxxxxxxx.s1.eu.hivemq.cloud"
+   #define MQTT_USUARIO  "usuario-de-los-cubos"
+   #define MQTT_CLAVE    "clave-de-ese-usuario"
    ```
-   No cambies el broker ni el `PREFIJO` salvo que el profesor lo indique: deben ser iguales en
-   todos los cubos, en el detector y en el gemelo.
+   `secretos.h` **no se sube a GitHub**: nunca escribas la red ni las claves en `config.h`. El broker
+   y el `PREFIJO` deben ser iguales en todos los cubos, en el detector y en el gemelo.
+   Para fijar el ID al grabar, agrega en `secretos.h` la línea `#define CUBO_ID_FIJO 3`.
 3. Conectar el cubo por USB-C (batería apagada) y pulsar **Subir**. Si no aparece el puerto,
    mantener presionado el botón **BOOT** de la placa al conectar el cable.
 4. Abrir el **Monitor Serie** a **115200** baudios. El cubo pide su ID; escribir, por ejemplo:
