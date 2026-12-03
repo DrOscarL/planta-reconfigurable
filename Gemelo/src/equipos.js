@@ -9,25 +9,6 @@ import * as THREE from 'three';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15, ...extra });
 
-// Caja de cartón abierta por arriba (0,26 × 0,16 × 0,26), centrada en el origen.
-const GEO_FONDO = new THREE.BoxGeometry(0.26, 0.015, 0.26);
-const GEO_LADO = new THREE.BoxGeometry(0.015, 0.16, 0.26);
-const GEO_FRENTE = new THREE.BoxGeometry(0.23, 0.16, 0.015);
-export function cartonAbierto(material) {
-  const g = new THREE.Group();
-  const panel = (geo, x, y, z) => {
-    const m = new THREE.Mesh(geo, material);
-    m.position.set(x, y, z);
-    g.add(m);
-  };
-  panel(GEO_FONDO, 0, -0.0725, 0);
-  for (const s of [-1, 1]) {
-    panel(GEO_LADO, s * 0.1225, 0, 0);
-    panel(GEO_FRENTE, 0, 0, s * 0.1225);
-  }
-  return g;
-}
-
 function utilidades(g, materiales) {
   const registrar = (m) => { materiales.push(m); return m; };
   const caja = (tam, pos, m, padre = g) => {
@@ -168,13 +149,10 @@ const EQUIPOS = {
     u.caja([0.6, 0.18, 0.6], [0, 0.09, 0], mat(0xc5ced3));
     u.caja([0.6, 0.015, 0.6], [0, 0.185, 0], acento);
     const carton = mat(0xc8935a, { roughness: 0.85 });
-    // Caja grande de cartón, abierta por arriba para que se vean los productos dentro. Es un grupo
-    // para poder ocultarla cuando sale llena hacia la Salida (ver escena.js).
+    // Caja grande de cartón. Es un grupo para poder ocultarla cuando sale llena hacia la Salida (ver escena.js).
     const caja = new THREE.Group();
     u.g.add(caja);
-    const cuerpo = cartonAbierto(u.registrar(carton));
-    cuerpo.position.set(0, 0.27, 0.12);
-    caja.add(cuerpo);
+    u.caja([0.26, 0.16, 0.26], [0, 0.27, 0.12], carton, caja);
     const solapas = [[-0.14, 0.12, 0.5], [0.14, 0.12, -0.5]].map(([x, z, ry]) => {
       const s = u.caja([0.02, 0.1, 0.26], [x, 0.38, z], carton, caja);
       s.rotation.z = ry;
@@ -190,8 +168,7 @@ const EQUIPOS = {
     return {
       ...senal,
       caja,
-      // los productos van dentro de la caja grande: 3 por fila, 2 filas, y luego se apilan
-      puestos: (k) => new THREE.Vector3(-0.08 + 0.08 * (k % 3), 0.26 + 0.11 * Math.floor(k / 6), 0.065 + 0.11 * (Math.floor(k / 3) % 2)),
+      puestos: (k) => new THREE.Vector3(-0.14 + 0.14 * (k % 3), 0.24 + 0.1 * Math.floor(k / 3), -0.18),
       animar(estado) {
         const empacando = estado === 'RUN';
         tapa.visible = empacando;
