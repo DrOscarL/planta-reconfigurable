@@ -1,16 +1,16 @@
 // Detector de AprilTags en el navegador (página del maestro). Reemplaza a "Detector Tags" en Python:
-// lee la cámara con getUserMedia, detecta los tags tag36h11 con OpenCV.js (módulo aruco), ubica cada
-// cubo en la matriz calibrada y publica la disposición en {prefijo}/topologia (retenido), con el mismo
-// formato y la misma regla de estabilidad (0,8 s) que publicador_mqtt.py.
+// lee la cámara con getUserMedia, detecta los tags tag36h11 con OpenCV.js (módulo aruco), deduce la
+// grilla a partir de los propios cubos (sin calibración: ver disposicionRelativa en calibracion.js)
+// y publica la disposición en {prefijo}/topologia (retenido), con el mismo formato y la misma regla
+// de estabilidad (0,8 s) que publicador_mqtt.py.
 
 import { ESTACIONES, MATRIZ } from './estaciones.js';
-import { crearCalibracion, revisarEsquinas, disposicion } from './calibracion.js';
+import { disposicionRelativa } from './calibracion.js';
 
 const g = window.gemelo;
 const $ = (s) => document.querySelector(s);
 const ESTABLE_MS = 800;
 const PERIODO_MS = 150; // una detección cada 150 ms (~6 por segundo)
-const NOMBRES_ESQUINA = ['arriba-izquierda (F1 C1)', 'arriba-derecha', 'abajo-derecha', 'abajo-izquierda'];
 const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 
@@ -25,8 +25,6 @@ const ctxCaptura = captura.getContext('2d', { willReadFrequently: true });
 let cv = null;
 let detector = null;
 let flujo = null;
-let cal = null;
-let calibrando = null; // { puntos: [], congelado: ImageData }
 let ultimas = [];
 let candidata = '';
 let desde = 0;
@@ -91,9 +89,7 @@ async function encender() {
     await video.play();
     captura.width = lienzo.width = video.videoWidth;
     captura.height = lienzo.height = video.videoHeight;
-    const guardada = leer('camara:calibracion', null);
-    cal = guardada && guardada.ancho === video.videoWidth && guardada.alto === video.videoHeight ? crearCalibracion(guardada) : null;
-    estado(cal ? 'Cámara activa · matriz calibrada' : 'Cámara activa · falta calibrar la matriz (botón «Calibrar»)');
+    estado('Cámara activa · pon los cubos juntos y alineados entre sí, en cualquier parte de la mesa');
     $('#cam-encender').textContent = 'Apagar cámara';
     temporizador = setInterval(cuadro, PERIODO_MS);
   } catch (error) {
@@ -134,18 +130,20 @@ function detectar(imagen) {
 
 function cuadro() {
   if (!flujo || video.readyState < 2) return;
-  if (calibrando) return dibujarCalibracion();
   ctxCaptura.drawImage(video, 0, 0);
   const imagen = ctxCaptura.getImageData(0, 0, captura.width, captura.height);
   ultimas = detectar(imagen);
   ctx.putImageData(imagen, 0, 0);
-  if (cal) dibujarMatriz();
-  dibujarTags();
-  if (cal && $('#cam-publicar').checked) publicarSiEstable();
+  const res = disposicionRelativa(ultimas, { cols: MATRIZ.cols, rows: MATRIZ.rows, rotacion: Number($('#cam-rotacion').value) });
+  dibujar(res);
+  if (res.problema) { estado(`No se publica: ${res.problema}`); candidata = ''; return; }
+  if ($('#cam-publicar').checked) publicarSiEstable(res);
+  if (res.desalineados.length) $('#cam-aviso').textContent = `Revisa la alineación de los cubos ${res.desalineados.join(', ')} (celda naranja)`;
+  else $('#cam-aviso').textContent = '';
 }
 
-function publicarSiEstable() {
-  const actual = disposicion(ultimas, cal);
+function publicarSiEstable(res) {
+  const actual = res.estaciones;
   const clave = JSON.stringify(actual);
   const ahora = performance.now();
   if (clave !== candidata) { candidata = clave; desde = ahora; return; }
@@ -158,17 +156,6 @@ function publicarSiEstable() {
 
 /* ---------- Dibujo ---------- */
 
-function dibujarMatriz(c = cal, color = '#ffc400') {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  for (let col = 0; col <= c.cols; col++) linea(c.aImagen(col, 0), c.aImagen(col, c.rows));
-  for (let fila = 0; fila <= c.rows; fila++) linea(c.aImagen(0, fila), c.aImagen(c.cols, fila));
-  const [x, y] = c.aImagen(0.15, 0.4);
-  ctx.fillStyle = color;
-  ctx.font = 'bold 18px system-ui';
-  ctx.fillText('F1 C1', x, y);
-}
-
 function linea(a, b) {
   ctx.beginPath();
   ctx.moveTo(a[0], a[1]);
@@ -176,112 +163,45 @@ function linea(a, b) {
   ctx.stroke();
 }
 
-function dibujarTags() {
+function poligono(puntos, color, ancho) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = ancho;
+  ctx.beginPath();
+  puntos.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.stroke();
+}
+
+function dibujar(res) {
+  const porId = new Map(res.estaciones.map((e) => [e.id, e]));
+  // Celda que el sistema asignó a cada cubo (amarilla, o naranja si el cubo está desalineado).
+  for (const c of res.celdas) poligono(c.esquinas, res.desalineados.includes(c.id) ? '#ff7a00' : '#ffc400', 2);
   for (const d of ultimas) {
     const e = d.esquinas;
-    ctx.strokeStyle = '#3fa3ff';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    e.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.stroke();
+    poligono(e, '#3fa3ff', 3);
     // Rojo: borde superior del tag impreso (la parte trasera del cubo); el frente es el lado opuesto.
     ctx.strokeStyle = '#ff2d2d';
     ctx.lineWidth = 4;
     linea(e[0], e[1]);
     const centro = e.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]);
-    const celda = cal?.celda(centro);
+    const x = porId.get(d.id);
     const nombre = ESTACIONES[d.id]?.nombre ?? 'sin asignar';
-    const texto = `ID ${d.id} · ${nombre}${cal ? (celda ? ` · F${celda[0] + 1} C${celda[1] + 1} · giro ${cal.giro(e)}` : ' · fuera de la matriz') : ''}`;
-    ctx.font = 'bold 16px system-ui';
+    const texto = x ? `${d.id} ${nombre} · F${x.row + 1} C${x.col + 1} · ${x.rotation}°` : `${d.id} ${nombre}`;
+    ctx.font = 'bold 15px system-ui';
     const ancho = ctx.measureText(texto).width;
     ctx.fillStyle = 'rgba(8, 20, 35, 0.85)';
-    ctx.fillRect(centro[0] + 28, centro[1] - 22, ancho + 12, 26);
+    ctx.fillRect(centro[0] - ancho / 2 - 6, centro[1] + d.lado * 0.55, ancho + 12, 24);
     ctx.fillStyle = '#7fc4ff';
-    ctx.fillText(texto, centro[0] + 34, centro[1] - 4);
+    ctx.fillText(texto, centro[0] - ancho / 2, centro[1] + d.lado * 0.55 + 17);
   }
   $('#cam-cuenta').textContent = `${ultimas.length} tags`;
 }
 
-/* ---------- Calibración ---------- */
-
-function iniciarCalibracion() {
-  if (!flujo) { estado('Primero activa la cámara'); return; }
-  ctxCaptura.drawImage(video, 0, 0);
-  calibrando = { puntos: [], congelado: ctxCaptura.getImageData(0, 0, captura.width, captura.height) };
-  $('#cam-calibrar').hidden = true;
-  $('#cam-cal-botones').hidden = false;
-  dibujarCalibracion();
-}
-
-function dibujarCalibracion() {
-  const { puntos, congelado } = calibrando;
-  ctx.putImageData(congelado, 0, 0);
-  ctx.fillStyle = '#00e0ff';
-  ctx.font = 'bold 16px system-ui';
-  puntos.forEach(([x, y], i) => {
-    ctx.beginPath();
-    ctx.arc(x, y, 7, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillText(`${i + 1} ${NOMBRES_ESQUINA[i]}`, x + 10, y - 10);
-  });
-  if (puntos.length > 1) {
-    ctx.strokeStyle = '#00e0ff';
-    ctx.lineWidth = 2;
-    for (let i = 1; i < puntos.length; i++) linea(puntos[i - 1], puntos[i]);
-  }
-  let aviso = puntos.length < 4 ? `Haz clic en la esquina ${puntos.length + 1}: ${NOMBRES_ESQUINA[puntos.length]}` : '';
-  if (puntos.length === 4) {
-    const problema = revisarEsquinas(puntos);
-    if (problema) aviso = `${problema}. Usa «Deshacer punto».`;
-    else {
-      const c = crearCalibracion({ esquinas: puntos, cols: MATRIZ.cols, rows: MATRIZ.rows, rotacion: Number($('#cam-rotacion').value) });
-      dibujarMatriz(c);
-      aviso = 'Revisa que la cuadrícula amarilla coincida con las celdas y pulsa «Guardar calibración».';
-    }
-  }
-  estado(aviso);
-  $('#cam-guardar').disabled = !(puntos.length === 4 && !revisarEsquinas(puntos));
-}
-
-lienzo.addEventListener('click', (e) => {
-  if (!calibrando || calibrando.puntos.length >= 4) return;
-  const r = lienzo.getBoundingClientRect();
-  calibrando.puntos.push([(e.clientX - r.left) * (lienzo.width / r.width), (e.clientY - r.top) * (lienzo.height / r.height)]);
-  dibujarCalibracion();
-});
-
-function terminarCalibracion(guardarla) {
-  if (guardarla && calibrando?.puntos.length === 4) {
-    const datos = { esquinas: calibrando.puntos, cols: MATRIZ.cols, rows: MATRIZ.rows, rotacion: Number($('#cam-rotacion').value), ancho: lienzo.width, alto: lienzo.height };
-    guardar('camara:calibracion', datos);
-    cal = crearCalibracion(datos);
-    publicada = '';
-    estado('Calibración guardada en este navegador');
-  }
-  calibrando = null;
-  $('#cam-calibrar').hidden = false;
-  $('#cam-cal-botones').hidden = true;
-}
-
 $('#cam-encender').addEventListener('click', () => (flujo ? (apagar(), estado('Cámara apagada')) : encender()));
 $('#cam-dispositivo').addEventListener('change', () => { guardar('camara:dispositivo', $('#cam-dispositivo').value); if (flujo) encender(); });
-$('#cam-calibrar').addEventListener('click', iniciarCalibracion);
-$('#cam-deshacer').addEventListener('click', () => { calibrando?.puntos.pop(); if (calibrando) dibujarCalibracion(); });
-$('#cam-guardar').addEventListener('click', () => terminarCalibracion(true));
-$('#cam-cancelar').addEventListener('click', () => terminarCalibracion(false));
-$('#cam-rotacion').value = String(leer('camara:calibracion', {})?.rotacion ?? 0);
-$('#cam-rotacion').addEventListener('change', () => {
-  const datos = leer('camara:calibracion', null);
-  if (calibrando) return dibujarCalibracion();
-  if (datos) {
-    datos.rotacion = Number($('#cam-rotacion').value);
-    guardar('camara:calibracion', datos);
-    cal = crearCalibracion(datos);
-    publicada = '';
-  }
-});
+$('#cam-rotacion').value = String(leer('camara:rotacion', 0));
+$('#cam-rotacion').addEventListener('change', () => { guardar('camara:rotacion', Number($('#cam-rotacion').value)); publicada = ''; });
 $('#cam-publicar').addEventListener('change', () => { publicada = ''; });
 if (navigator.mediaDevices?.enumerateDevices) listarCamaras().catch(() => {});
 else estado('Este navegador no permite usar la cámara (se necesita https o localhost)');
-window.camara = { cargarOpenCV, encender, apagar, cuadro, detectar, get cal() { return cal; }, get ultimas() { return ultimas; } };
+window.camara = { cargarOpenCV, encender, apagar, cuadro, detectar, get ultimas() { return ultimas; } };

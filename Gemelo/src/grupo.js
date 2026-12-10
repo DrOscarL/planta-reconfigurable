@@ -15,7 +15,8 @@ import { predecir } from './modelo.js';
 import { crearEscena } from './escena.js';
 import { crearEnlace } from './enlace.js';
 import {
-  GRUPOS, DURACION, ESTADOS, describirCambios, nuevoId, fmt, csvResumen, descargar, descargarCorrida, escapar,
+  GRUPOS_POR_DEFECTO, MAX_GRUPOS, DURACION, ESTADOS, describirCambios, nuevoId, fmt, csvResumen, descargar, descargarCorrida,
+  escapar, avisar, limpiarParametros, parametrosBase,
 } from './laboratorio_comun.js';
 
 const $ = (s) => document.querySelector(s);
@@ -56,6 +57,11 @@ const virtual = {
   ultimaMuestra: -1,
 };
 let cola = { experimentos: [], actual: null };
+let desfase = 0; // diferencia entre el reloj de este navegador y el del maestro (ms)
+let expParams = limpiarParametros(leer('grupo:experimento', null)); // {id: {param: valor}}
+const enviados = new Map(); // eid → nombre, a la espera de que el laboratorio confirme
+const estadosVistos = new Map(); // eid → último estado conocido (para avisar los cambios)
+let primeraCola = true;
 const corridas = new Map();
 
 const obs = crearObservador();
@@ -105,7 +111,16 @@ const ver = crearEnlace({
   otro(t, texto) {
     let d = null;
     try { d = JSON.parse(texto); } catch { return; }
-    if (t === 'laboratorio/cola' && d?.experimentos) { cola = d; renderCola(); renderResultados(); return; }
+    if (t === 'laboratorio/cola' && d?.experimentos) {
+      if (Number.isFinite(d.t)) desfase = Date.now() - d.t;
+      if (d.grupos && d.grupos !== nGrupos) { nGrupos = d.grupos; llenarGrupos();
+$('#sel-grupo').addEventListener('change', () => { if (ver.conectado() || pub) conectar(); }); }
+      avisarCambios(d.experimentos);
+      cola = d;
+      renderCola();
+      renderResultados();
+      return;
+    }
     const m = t.match(/^laboratorio\/corrida\/(\w+)$/);
     if (m && d?.eid) { corridas.set(d.eid, d); renderResultados(); }
   },
@@ -114,12 +129,18 @@ const ver = crearEnlace({
 let pub = null; // cliente que solo publica (usuario publicar-grupos)
 function conectar() {
   grupo = $('#sel-grupo').value;
-  if (!grupo) { evento('Elige tu grupo antes de conectar'); return; }
   if (!BROKER) { evento('Falta la dirección del broker: abre la página desde el link que entregó el profesor'); return; }
   guardar('grupo:grupo', grupo);
   const clave = $('#clave').value;
-  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#'], etiqueta: `ver-${grupo}` });
+  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
   pub?.end(true);
+  pub = null;
+  if (!grupo) {
+    // Solo lectura: así llega la lista de grupos del curso; el grupo se elige después.
+    avisar('Conectado en modo lectura. Elige tu grupo en la lista de arriba para poder enviar experimentos.', 'alerta', 10000);
+    actualizarPill();
+    return;
+  }
   pub = window.mqtt.connect(BROKER, {
     clientId: `${PREFIJO}-pub-${grupo}-${Math.random().toString(16).slice(2, 8)}`,
     username: USUARIO_PUBLICAR, password: clave, reconnectPeriod: 4000, connectTimeout: 8000, keepalive: 30,
@@ -147,13 +168,22 @@ setInterval(hola, 20000);
 function actualizarPill() {
   const a = ver.conectado();
   const b = puedePublicar();
-  $('#pill-mqtt').textContent = a && b ? `Conectado · ${grupo}` : a ? 'Solo lectura' : 'Sin conexión';
+  $('#pill-mqtt').textContent = a && b ? `Conectado · ${grupo}` : a ? (grupo ? 'Solo lectura (revisa la clave)' : 'Solo lectura · elige tu grupo') : 'Sin conexión';
   $('#pill-mqtt').classList.toggle('ok', a && b);
   $('#btn-conectar').textContent = a || b ? 'Desconectar' : 'Conectar';
 }
 
 $('#btn-conectar').addEventListener('click', () => (ver.conectado() || pub ? desconectar() : conectar()));
-$('#sel-grupo').value = grupo;
+
+// Lista de grupos: el maestro publica cuántos hay; antes de conectar se usa la última conocida.
+let nGrupos = Math.min(MAX_GRUPOS, Number(consulta.get('grupos')) || leer('grupo:n', GRUPOS_POR_DEFECTO));
+function llenarGrupos() {
+  guardar('grupo:n', nGrupos);
+  const n = Math.max(nGrupos, Number(String(grupo).slice(1)) || 0);
+  $('#sel-grupo').innerHTML = `<option value="">Grupo…</option>${Array.from({ length: n }, (_, i) => `<option>G${i + 1}</option>`).join('')}`;
+  $('#sel-grupo').value = grupo;
+}
+llenarGrupos();
 
 /* ---------- Vistas ---------- */
 
@@ -322,15 +352,49 @@ $('#btn-reiniciar').addEventListener('click', () => {
 
 function prediccionModelo() {
   const g = fisica.grafo ?? construirGrafo(fisica.disposicion);
-  return g.valido ? predecir(g, virtual.params) : null;
+  return g.valido ? predecir(g, new Map(Object.entries(expParams).map(([id, p]) => [Number(id), p]))) : null;
 }
+
+function renderParametros() {
+  const base = parametrosBase();
+  $('#exp-params').innerHTML = ESTACIONES.filter((e) => Object.keys(e.params).length).map((e) => `
+    <span class="est">${e.nombre}</span>
+    <span>${Object.entries(e.params).map(([k, p]) => `<label title="${p.texto}">${k}
+      <input type="number" data-exp-id="${e.id}" data-exp-k="${k}" min="${p.min}" max="${p.max}" step="${p.paso}"
+        value="${expParams[e.id][k]}" class="${Math.abs(expParams[e.id][k] - base[e.id][k]) > 1e-9 ? 'cambiado' : ''}"> ${p.unidad}</label>`).join('')}</span>`).join('');
+}
+$('#exp-params').addEventListener('change', (e) => {
+  const input = e.target.closest('input[data-exp-k]');
+  if (!input) return;
+  const id = Number(input.dataset.expId);
+  const k = input.dataset.expK;
+  const lim = ESTACIONES[id].params[k];
+  const v = Number(input.value);
+  if (Number.isFinite(v)) expParams[id][k] = Math.min(lim.max, Math.max(lim.min, v));
+  guardar('grupo:experimento', expParams);
+  renderParametros();
+  renderExperimento();
+});
+$('#exp-copiar').addEventListener('click', () => {
+  expParams = limpiarParametros(Object.fromEntries(virtual.params));
+  guardar('grupo:experimento', expParams);
+  renderParametros();
+  renderExperimento();
+  evento('Parámetros copiados desde tu planta virtual');
+});
+$('#exp-defecto').addEventListener('click', () => {
+  expParams = parametrosBase();
+  guardar('grupo:experimento', expParams);
+  renderParametros();
+  renderExperimento();
+});
+
 let ultimaSugerida = null;
 function renderExperimento() {
-  $('#exp-cambios').textContent = describirCambios(Object.fromEntries(virtual.params));
   const p = prediccionModelo();
   const th = p ? +(p.th * 60).toFixed(1) : null;
   $('#exp-modelo').textContent = p
-    ? `${fmt(th)} productos/min en la disposición física · cuello de botella ${p.cuello.map((id) => ESTACIONES[id].nombre).join(' + ')}`
+    ? `${fmt(th)} productos/min con estos parámetros en la disposición física · cuello de botella ${p.cuello.map((id) => ESTACIONES[id].nombre).join(' + ')}`
     : 'la disposición física no forma un flujo válido';
   const campo = $('#exp-prediccion');
   if (th !== null && (campo.value === '' || Number(campo.value) === ultimaSugerida)) campo.value = th;
@@ -343,12 +407,60 @@ $('#exp-enviar').addEventListener('click', () => {
   if (!nombre) { evento('Ponle un nombre al experimento'); return; }
   const duracion = Math.min(DURACION.max, Math.max(DURACION.min, Number($('#exp-duracion').value) || DURACION.def));
   const prediccion = Number($('#exp-prediccion').value);
-  const datos = { eid: nuevoId(), nombre, duracion, parametros: Object.fromEntries(virtual.params), prediccion: Number.isFinite(prediccion) ? prediccion : null };
+  const datos = { eid: nuevoId(), nombre, duracion, parametros: expParams, prediccion: Number.isFinite(prediccion) ? prediccion : null };
   if (enviar('experimento', datos)) {
-    evento(`Experimento «${escapar(nombre)}» enviado; aparecerá en la cola cuando el profesor lo reciba`);
+    enviados.set(datos.eid, nombre);
+    evento(`Experimento «${escapar(nombre)}» enviado (${escapar(describirCambios(expParams))})`);
+    avisar(`Experimento «${escapar(nombre)}» enviado. Esperando que el laboratorio lo reciba…`);
     $('#exp-nombre').value = '';
+    setTimeout(() => {
+      if (!enviados.has(datos.eid)) return;
+      avisar(`El laboratorio no confirmó «${escapar(nombre)}». Revisa la conexión (clave del curso) y que la página del profesor esté abierta.`, 'alerta', 12000);
+    }, 10000);
   }
 });
+
+// Avisos cuando cambia el estado de un experimento propio, y cuando empieza uno de cualquier grupo.
+function avisarCambios(experimentos) {
+  for (const x of experimentos) {
+    const previo = estadosVistos.get(x.eid);
+    estadosVistos.set(x.eid, x.estado);
+    const propio = x.grupo === grupo;
+    const n = `«${escapar(x.nombre)}»`;
+    if (enviados.has(x.eid)) {
+      enviados.delete(x.eid);
+      avisar(`El laboratorio recibió ${n}. Queda pendiente de aprobación.`, 'ok');
+    }
+    if (primeraCola || previo === x.estado) continue;
+    if (x.estado === 'ejecutando') {
+      avisar(propio ? `Tu experimento ${n} está en ejecución en la planta física (${x.duracion} s).`
+        : `Comienza ${n} de ${x.grupo}: mira la planta física.`, propio ? 'ok' : 'info');
+    } else if (!propio) continue;
+    else if (x.estado === 'aprobado') avisar(`${n} fue aprobado y está en la cola.`, 'ok');
+    else if (x.estado === 'rechazado') avisar(`${n} fue rechazado por el profesor.`, 'alerta');
+    else if (x.estado === 'terminado' && x.resultado) {
+      const mia = x.predicciones?.[grupo];
+      const e = mia !== undefined && x.resultado.th ? ` · error de tu predicción ${fmt((Math.abs(mia - x.resultado.th) / x.resultado.th) * 100, 0)} %` : '';
+      avisar(`${n} terminó: medido ${fmt(x.resultado.th)} prod/min, modelo ${fmt(x.resultado.th_modelo)}${e}. Los datos están en «Resultados e históricos».`, 'ok', 15000);
+    } else if (['fallido', 'detenido'].includes(x.estado)) avisar(`${n} se detuvo (${ESTADOS[x.estado].toLowerCase()}).`, 'alerta');
+  }
+  primeraCola = false;
+}
+
+// Barra de tiempo restante de la corrida en curso (se actualiza sin redibujar la cola).
+function restante(x) {
+  if (!x.inicioMs) return null;
+  return Math.max(0, x.duracion - (Date.now() - desfase - x.inicioMs) / 1000);
+}
+setInterval(() => {
+  document.querySelectorAll('[data-progreso]').forEach((el) => {
+    const x = (cola.experimentos ?? []).find((y) => y.eid === el.dataset.progreso);
+    const r = x ? restante(x) : null;
+    if (r === null) return;
+    el.querySelector('i').style.width = `${(100 * (1 - r / x.duracion)).toFixed(1)}%`;
+    el.nextElementSibling.textContent = `quedan ${fmt(r, 0)} s`;
+  });
+}, 1000);
 
 function renderCola() {
   const orden = ['ejecutando', 'aprobado', 'pendiente'];
@@ -364,6 +476,7 @@ function renderCola() {
         <div class="exp-cabeza"><b>${escapar(x.nombre)}</b> <span class="sutil">${x.grupo} · ${x.duracion} s</span>
           <span class="etq ${x.estado}">${ESTADOS[x.estado]}</span></div>
         <div class="sutil">${escapar(describirCambios(x.parametros))}</div>
+        ${x.estado === 'ejecutando' ? `<div class="progreso" data-progreso="${x.eid}"><i></i></div><span class="sutil"></span>` : ''}
         ${abierto && !propio ? `<div class="fila-botones">
             <input type="number" min="0" step="0.1" placeholder="TH prod/min" data-pred="${x.eid}" value="${mia ?? ''}" style="width:110px">
             <button class="mini" data-enviar-pred="${x.eid}">${mia === undefined ? 'Enviar predicción' : 'Actualizar predicción'}</button></div>` : ''}
@@ -405,7 +518,7 @@ function renderResultados() {
 $('#resultados').addEventListener('click', (e) => {
   const b = e.target.closest('[data-csv]');
   if (b && corridas.get(b.dataset.csv)) descargarCorrida(corridas.get(b.dataset.csv));
-  if (e.target.id === 'btn-resumen') descargar('laboratorio_resumen.csv', csvResumen(cola.experimentos ?? []));
+  if (e.target.id === 'btn-resumen') descargar('laboratorio_resumen.csv', csvResumen(cola.experimentos ?? [], nGrupos));
 });
 
 /* ---------- Eventos ---------- */
@@ -490,9 +603,10 @@ virtual.grafo = construirGrafo(virtual.disposicion);
 sim.configurar(virtual.grafo, virtual.params);
 fisica.grafo = construirGrafo(fisica.disposicion);
 cambiarVista('fisica');
+renderParametros();
 renderCola();
 renderResultados();
 if (!BROKER) evento('Abre esta página desde el link que entregó el profesor (incluye la dirección del broker)');
 else evento('Elige tu grupo, escribe la clave del curso y pulsa «Conectar»');
 requestAnimationFrame(cuadro);
-window.grupoPagina = { fisica, virtual, cola, corridas, obs, sim, GRUPOS };
+window.grupoPagina = { fisica, virtual, get cola() { return cola; }, corridas, obs, sim };

@@ -1,7 +1,7 @@
 // Piezas comunes del laboratorio (página del maestro y página de los grupos).
 //
 // Tópicos, todos bajo el prefijo (por defecto droscarl/planta):
-//   grupos/Gk/hola          grupo → maestro   {grupo, t}                          cada 20 s
+//   grupos/Gk/hola          grupo → maestro   {grupo, t}                          cada 20 s  (k = 1..30)
 //   grupos/Gk/experimento   grupo → maestro   {eid, nombre, duracion, parametros, prediccion}
 //   grupos/Gk/prediccion    grupo → maestro   {eid, th}                           predicción de otro experimento
 //   grupos/Gk/retirar       grupo → maestro   {eid}                               retira uno propio pendiente
@@ -11,7 +11,18 @@
 
 import { ESTACIONES, parametrosPorDefecto } from './estaciones.js';
 
-export const GRUPOS = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6'];
+export const GRUPOS_POR_DEFECTO = 6;
+export const MAX_GRUPOS = 30;
+export const grupoValido = (g) => /^G([1-9]|[12]\d|30)$/.test(g);
+// G1..Gn más cualquier otro grupo que aparezca en los experimentos.
+export function listaGrupos(n, experimentos = []) {
+  const set = new Set(Array.from({ length: n }, (_, i) => `G${i + 1}`));
+  for (const x of experimentos) {
+    if (x.grupo) set.add(x.grupo);
+    for (const g of Object.keys(x.predicciones ?? {})) set.add(g);
+  }
+  return [...set].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+}
 export const DURACION = { min: 90, max: 600, def: 180 }; // s; los primeros 30 s son calentamiento
 export const ESTADOS = {
   pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', ejecutando: 'En ejecución',
@@ -78,7 +89,8 @@ export function csvParametros(c) {
   for (const e of ESTACIONES) for (const k of Object.keys(e.params)) filas.push([e.id, e.nombre, k, c.parametros?.[e.id]?.[k]]);
   return lineas(filas);
 }
-export function csvResumen(experimentos) {
+export function csvResumen(experimentos, n = GRUPOS_POR_DEFECTO) {
+  const GRUPOS = listaGrupos(n, experimentos);
   const filas = [['experimento', 'grupo', 'nombre', 'estado', 'inicio', 'duracion_s', 'cambios', 'th_medido_min', 'th_modelo_min',
     'wip_promedio', 'w_s', 'salidas', 'rechazos', 'cuello', ...GRUPOS.map((g) => `prediccion_${g}`)]];
   for (const x of experimentos) {
@@ -108,3 +120,17 @@ export function descargarCorrida(c) {
 }
 
 export const escapar = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Aviso visible en la esquina de la pantalla. tipo: info | ok | alerta
+export function avisar(texto, tipo = 'info', ms = 7000) {
+  let caja = document.querySelector('#avisos');
+  if (!caja) {
+    caja = Object.assign(document.createElement('div'), { id: 'avisos' });
+    document.body.append(caja);
+  }
+  const el = Object.assign(document.createElement('div'), { className: `toast ${tipo}` });
+  el.innerHTML = texto;
+  el.addEventListener('click', () => el.remove());
+  caja.append(el);
+  setTimeout(() => el.remove(), ms);
+}

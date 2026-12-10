@@ -4,8 +4,8 @@ Todo funciona en el navegador, publicado en GitHub Pages. No hace falta Python.
 
 | Página | Quién | Para qué |
 |---|---|---|
-| `Gemelo/maestro.html` | Profesor, en el PC con la cámara | Detector de AprilTags, operación de la planta física y cola de experimentos |
-| `Gemelo/grupo.html` | Cada grupo (G1 a G6) | Ver la planta física, planta virtual propia, enviar experimentos, predecir y descargar históricos |
+| `Gemelo/maestro.html` | Profesor, en el PC con la cámara | Detector de AprilTags (sin calibración), operación de la planta física y cola de experimentos |
+| `Gemelo/grupo.html` | Cada grupo (G1 a Gn; el número se fija en la página del maestro) | Ver la planta física, planta virtual propia, enviar experimentos, predecir y descargar históricos |
 | `Gemelo/` | Cualquiera | El gemelo original, sin roles |
 
 La dirección del broker no está escrita en el código: va en el link, con `?broker=`.
@@ -13,6 +13,15 @@ La dirección del broker no está escrita en el código: va en el link, con `?br
 ```
 https://droscarl.github.io/planta-reconfigurable/?broker=wss://CLUSTER.s1.eu.hivemq.cloud:8884/mqtt
 ```
+
+## Cámara sin grilla
+
+El detector web no necesita calibración. La grilla se deduce de los propios cubos:
+- la dirección de filas y columnas sale de los bordes de los tags;
+- el tamaño de celda, de la distancia entre cubos vecinos;
+- cada cubo va a la celda entera más cercana.
+
+Basta con poner los cubos juntos y alineados entre sí, en cualquier parte de la mesa, con la cámara cenital. Si un cubo queda a más de 0,3 celdas de su posición ideal, su celda se dibuja en naranja como aviso. Si dos cubos caen en la misma celda, la disposición no se publica.
 
 ## Usuarios en HiveMQ Cloud
 

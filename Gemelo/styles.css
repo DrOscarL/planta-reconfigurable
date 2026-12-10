@@ -143,3 +143,16 @@ details.panel summary { cursor: pointer; font-size: 0.9rem; }
 .aviso { background: #2b2a1a; color: #e9d27a; border-radius: 8px; padding: 7px 10px; font-size: 0.8rem; }
 .vista.activo { background: #1f3550; border-color: var(--acento); color: #fff; }
 .solo-virtual[hidden] { display: none !important; }
+.aviso-texto { color: #ffb36b; font-size: 0.8rem; margin: 4px 0; min-height: 1em; }
+.cam-lienzo.sin-cursor { cursor: default; }
+#avisos { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 380px; }
+.toast { background: #10263a; border: 1px solid #1f4a6e; border-left: 4px solid var(--acento); border-radius: 8px; padding: 10px 12px; font-size: 0.86rem; box-shadow: 0 6px 20px rgba(0,0,0,0.4); cursor: pointer; }
+.toast.ok { border-left-color: var(--ok); background: #0f2a1c; border-color: #1f5a39; }
+.toast.alerta { border-left-color: var(--warn); background: #2b2412; border-color: #5a4a1f; }
+.exp-params { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 0.78rem; margin: 6px 0; }
+.exp-params .est { color: var(--texto); font-weight: 600; }
+.exp-params label { color: var(--sutil); margin-right: 8px; white-space: nowrap; }
+.exp-params input { width: 62px; padding: 2px 5px; font-size: 0.78rem; }
+.exp-params input.cambiado { border-color: var(--acento); }
+.progreso { height: 6px; background: #1a222d; border-radius: 4px; overflow: hidden; }
+.progreso i { display: block; height: 100%; background: var(--ok); width: 0; transition: width 0.8s linear; }

@@ -97,3 +97,108 @@ export function disposicion(detecciones, cal) {
   }
   return [...mejores.entries()].sort((a, b) => a[0] - b[0]).map(([id, v]) => ({ id, row: v.row, col: v.col, rotation: v.rotation }));
 }
+
+/* ---------- Disposición sin grilla dibujada ---------- */
+//
+// Los cubos definen la grilla entre ellos: la dirección de filas y columnas sale de los bordes de
+// los tags (los cubos están alineados entre sí) y el tamaño de celda de la distancia entre centros
+// de cubos vecinos. Cada cubo se lleva a la celda entera más cercana, de modo que basta con poner
+// los cubos juntos y más o menos alineados. Con la cámara cenital, la fila crece hacia abajo de la
+// imagen y la columna hacia la derecha, como antes.
+
+const LADO_A_CELDA = 1.9; // celda ≈ 1,9 lados de tag, solo si hay un único cubo a la vista
+
+const media = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+const mediana = (xs) => { const o = [...xs].sort((a, b) => a - b); const n = o.length; return n % 2 ? o[(n - 1) / 2] : (o[n / 2 - 1] + o[n / 2]) / 2; };
+const centroDe = (e) => e.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]);
+
+// detecciones: [{id, esquinas (orden aruco), lado}] · devuelve
+// { estaciones: [{id,row,col,rotation}], celdas: [{id, esquinasImagen}], problema, desalineados }
+export function disposicionRelativa(detecciones, { cols = 7, rows = 5, rotacion = 0 } = {}) {
+  const mejores = new Map();
+  for (const d of detecciones) {
+    if (d.id < 0 || d.id > 7) continue;
+    if (!mejores.has(d.id) || d.lado > mejores.get(d.id).lado) mejores.set(d.id, d);
+  }
+  const tags = [...mejores.values()].map((d) => ({ ...d, centro: centroDe(d.esquinas) }));
+  if (!tags.length) return { estaciones: [], celdas: [], problema: null, desalineados: [] };
+
+  // Dirección de la grilla: promedio circular del ángulo de los bordes, módulo 90°.
+  let cx = 0;
+  let sx = 0;
+  for (const t of tags) {
+    for (let k = 0; k < 4; k++) {
+      const a = t.esquinas[k];
+      const b = t.esquinas[(k + 1) % 4];
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      cx += Math.cos(4 * ang);
+      sx += Math.sin(4 * ang);
+    }
+  }
+  const th = Math.atan2(sx, cx) / 4; // entre -45° y 45°: eje de columnas, el más cercano a la derecha de la imagen
+  const ex = [Math.cos(th), Math.sin(th)]; // columna +1
+  const ey = [-Math.sin(th), Math.cos(th)]; // fila +1 (hacia abajo en la imagen)
+  const proy = (p) => [p[0] * ex[0] + p[1] * ex[1], p[0] * ey[0] + p[1] * ey[1]];
+  for (const t of tags) t.uv = proy(t.centro);
+
+  // Tamaño de celda: mediana de la distancia de cada cubo a su vecino más cercano, medida por eje
+  // (un vecino en diagonal también está a una celda).
+  const lado = mediana(tags.map((t) => t.lado));
+  let paso = lado * LADO_A_CELDA;
+  if (tags.length > 1) {
+    const vecino = tags.map((t) => Math.min(...tags.filter((o) => o !== t)
+      .map((o) => Math.max(Math.abs(o.uv[0] - t.uv[0]), Math.abs(o.uv[1] - t.uv[1])))));
+    const candidato = mediana(vecino);
+    if (candidato > 1.1 * lado && candidato < 4 * lado) paso = candidato;
+  }
+
+  // Fase de la grilla: promedio circular de la parte fraccionaria de cada coordenada.
+  const fase = (k) => {
+    const c = media(tags.map((t) => Math.cos((2 * Math.PI * t.uv[k]) / paso)));
+    const s = media(tags.map((t) => Math.sin((2 * Math.PI * t.uv[k]) / paso)));
+    return (Math.atan2(s, c) / (2 * Math.PI)) * paso;
+  };
+  const off = [fase(0), fase(1)];
+  const desalineados = [];
+  for (const t of tags) {
+    const u = (t.uv[0] - off[0]) / paso;
+    const v = (t.uv[1] - off[1]) / paso;
+    t.col = Math.round(u);
+    t.row = Math.round(v);
+    if (Math.max(Math.abs(u - t.col), Math.abs(v - t.row)) > 0.3) desalineados.push(t.id);
+    // Giro: frente del cubo = borde inferior del tag impreso, expresado en los ejes de la grilla.
+    const f = centroDe([t.esquinas[2], t.esquinas[3], t.esquinas[2], t.esquinas[3]]);
+    const [a, b] = proy([f[0] - t.centro[0], f[1] - t.centro[1]]);
+    const ang = (Math.atan2(a, b) * 180) / Math.PI;
+    t.rotation = (((Math.round(ang / 90) * 90 + rotacion) % 360) + 360) % 360;
+  }
+
+  const minC = Math.min(...tags.map((t) => t.col));
+  const minR = Math.min(...tags.map((t) => t.row));
+  const ancho = Math.max(...tags.map((t) => t.col)) - minC + 1;
+  const alto = Math.max(...tags.map((t) => t.row)) - minR + 1;
+  const ocupadas = new Map();
+  let problema = null;
+  for (const t of tags) {
+    const clave = `${t.row},${t.col}`;
+    if (ocupadas.has(clave)) problema = `Los cubos ${ocupadas.get(clave)} y ${t.id} quedaron en la misma celda`;
+    ocupadas.set(clave, t.id);
+  }
+  if (ancho > cols || alto > rows) problema = `La disposición ocupa ${ancho} × ${alto} celdas; el máximo es ${cols} × ${rows}`;
+
+  // Se centra en la matriz del gemelo; solo importan las posiciones relativas.
+  const dc = Math.floor((cols - ancho) / 2) - minC;
+  const dr = Math.floor((rows - alto) / 2) - minR;
+  const aImagen = (u, v) => {
+    const x = off[0] + u * paso;
+    const y = off[1] + v * paso;
+    return [x * ex[0] + y * ey[0], x * ex[1] + y * ey[1]];
+  };
+  const celdas = tags.map((t) => ({
+    id: t.id,
+    esquinas: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([a, b]) => aImagen(t.col + a, t.row + b)),
+  }));
+  const estaciones = tags.map((t) => ({ id: t.id, row: t.row + dr, col: t.col + dc, rotation: t.rotation }))
+    .sort((a, b) => a.id - b.id);
+  return { estaciones, celdas, problema, desalineados, paso };
+}

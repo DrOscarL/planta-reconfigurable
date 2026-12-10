@@ -34,10 +34,7 @@
 
     <div class="grupo conexion">
       <span id="pill-mqtt" class="pill">Sin conexión</span>
-      <select id="sel-grupo" aria-label="Grupo">
-        <option value="">Grupo…</option>
-        <option>G1</option><option>G2</option><option>G3</option><option>G4</option><option>G5</option><option>G6</option>
-      </select>
+      <select id="sel-grupo" aria-label="Grupo"></select>
       <input id="clave" class="corto" type="password" placeholder="clave del curso" autocomplete="current-password" aria-label="Clave del curso">
       <button id="btn-conectar">Conectar</button>
     </div>
@@ -102,12 +99,18 @@
         <div class="formulario">
           <label for="exp-nombre">Nombre</label><input id="exp-nombre" maxlength="60" placeholder="Por ejemplo: mecanizado más rápido">
           <label for="exp-duracion">Duración</label><span><input id="exp-duracion" type="number" min="90" max="600" step="30" value="180" style="width:90px"> s</span>
-          <span>Parámetros</span><span id="exp-cambios" class="sutil"></span>
+        </div>
+        <p class="sutil">Parámetros del experimento (en azul, los que cambiaste). Se ejecutan sobre la disposición actual de la planta física.</p>
+        <div id="exp-params" class="exp-params"></div>
+        <div class="fila-botones">
+          <button class="mini" id="exp-copiar">Copiar de mi planta virtual</button>
+          <button class="mini" id="exp-defecto">Valores por defecto</button>
+        </div>
+        <div class="formulario" style="margin-top:8px">
           <span>Modelo</span><span id="exp-modelo" class="sutil"></span>
           <label for="exp-prediccion">Tu predicción</label><span><input id="exp-prediccion" type="number" min="0" step="0.1" style="width:90px"> productos/min</span>
         </div>
-        <p class="sutil">Los parámetros del experimento son los de tu planta virtual (cámbialos en «Estaciones» con la vista «Mi planta virtual»). Se ejecutan sobre la disposición actual de la planta física.</p>
-        <button id="exp-enviar" class="primario">Enviar al laboratorio</button>
+        <button id="exp-enviar" class="primario" style="margin-top:8px">Enviar al laboratorio</button>
       </section>
 
       <section class="panel">

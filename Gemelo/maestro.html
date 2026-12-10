@@ -66,19 +66,14 @@
         <div class="fila-botones cam-controles">
           <select id="cam-dispositivo" aria-label="Cámara"></select>
           <button id="cam-encender" class="primario">Activar cámara</button>
-          <button id="cam-calibrar">Calibrar</button>
-          <span id="cam-cal-botones" class="fila-botones" hidden>
-            <button id="cam-deshacer">Deshacer punto</button>
-            <button id="cam-guardar" class="primario" disabled>Guardar calibración</button>
-            <button id="cam-cancelar">Cancelar</button>
-          </span>
           <label class="velocidad" title="Corrige un giro sistemático de todos los cubos">Corrección de giro
             <select id="cam-rotacion"><option>0</option><option>90</option><option>180</option><option>270</option></select>
           </label>
           <label class="velocidad"><input type="checkbox" id="cam-publicar" checked> Publicar disposición</label>
         </div>
-        <p id="cam-estado" class="sutil">Activa la cámara para empezar. Para calibrar, marca las 4 esquinas exteriores de la matriz en sentido horario desde F1 C1.</p>
-        <canvas id="cam-lienzo" class="cam-lienzo" width="1280" height="720"></canvas>
+        <p id="cam-estado" class="sutil">Activa la cámara para empezar. No hay que calibrar: la grilla se deduce de los propios cubos. Ponlos juntos y alineados entre sí, en cualquier parte de la mesa.</p>
+        <p id="cam-aviso" class="aviso-texto"></p>
+        <canvas id="cam-lienzo" class="cam-lienzo sin-cursor" width="1280" height="720"></canvas>
       </details>
 
       <details class="panel" id="panel-manual">
@@ -101,6 +96,9 @@
     <aside class="columna-panel">
       <section class="panel" id="panel-lab">
         <h2>Laboratorio <span class="sutil" id="lab-nota"></span></h2>
+        <div class="fila-botones lab-botones">
+          <label class="velocidad">Número de grupos <input type="number" id="lab-ngrupos" min="1" max="30" style="width:64px"></label>
+        </div>
         <div id="lab-grupos" class="chips"></div>
         <div class="fila-botones lab-botones">
           <label class="velocidad"><input type="checkbox" id="lab-auto"> Ejecución automática de los aprobados</label>

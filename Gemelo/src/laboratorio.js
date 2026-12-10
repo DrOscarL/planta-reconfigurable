@@ -4,7 +4,8 @@
 
 import { ESTACIONES } from './estaciones.js';
 import {
-  GRUPOS, DURACION, ESTADOS, limpiarParametros, describirCambios, fmt, csvResumen, descargar, descargarCorrida, escapar,
+  GRUPOS_POR_DEFECTO, MAX_GRUPOS, grupoValido, listaGrupos, DURACION, ESTADOS, limpiarParametros, describirCambios, fmt,
+  csvResumen, descargar, descargarCorrida, escapar, avisar,
 } from './laboratorio_comun.js';
 
 const g = window.gemelo;
@@ -18,6 +19,7 @@ const lab = {
   experimentos: leer('lab:experimentos', []),
   auto: false,
   actual: null, // eid en ejecución
+  grupos: leer('lab:grupos', GRUPOS_POR_DEFECTO), // número de grupos del curso
 };
 const corridas = new Map(); // eid → datos completos (propias o recibidas retenidas)
 const vistos = new Map(); // grupo → último saludo (ms)
@@ -33,11 +35,12 @@ for (const x of lab.experimentos) if (x.estado === 'ejecutando') x.estado = 'det
 g.on('otro', (t, texto) => {
   let datos = null;
   try { datos = JSON.parse(texto); } catch { /* texto plano */ }
-  const m = t.match(/^grupos\/(G[1-6])\/(hola|experimento|prediccion|retirar)$/);
-  if (m && datos) return mensajeGrupo(m[1], m[2], datos);
+  const m = t.match(/^grupos\/(G\d{1,2})\/(hola|experimento|prediccion|retirar)$/);
+  if (m && datos && grupoValido(m[1])) return mensajeGrupo(m[1], m[2], datos);
   if (t === 'laboratorio/cola' && !restaurado && datos?.experimentos) {
     restaurado = true;
     lab.experimentos = datos.experimentos.map((x) => ({ ...x, estado: x.estado === 'ejecutando' ? 'detenido' : x.estado }));
+    if (datos.grupos) { lab.grupos = datos.grupos; $('#lab-ngrupos').value = lab.grupos; }
     g.evento(`Laboratorio: cola restaurada desde el broker (${lab.experimentos.length} experimentos)`);
     cambio();
   }
@@ -67,6 +70,7 @@ function mensajeGrupo(grupo, tipo, d) {
       predicciones: Number.isFinite(prediccion) ? { [grupo]: +prediccion.toFixed(2) } : {},
     });
     g.evento(`Laboratorio: ${grupo} envió el experimento «${escapar(d.nombre)}»`);
+    avisar(`${grupo} envió «${escapar(d.nombre)}». Apruébalo en «Laboratorio».`);
     return cambio();
   }
   const x = lab.experimentos.find((e) => e.eid === String(d.eid));
@@ -95,7 +99,7 @@ function cambio() {
 }
 function publicarCola() {
   if (!g.enlace.conectado()) return;
-  g.enlace.publicar('laboratorio/cola', { t: Date.now(), auto: lab.auto, actual: lab.actual, experimentos: lab.experimentos }, true);
+  g.enlace.publicar('laboratorio/cola', { t: Date.now(), auto: lab.auto, actual: lab.actual, grupos: lab.grupos, experimentos: lab.experimentos }, true);
 }
 g.on('conexion', (ok) => { if (ok) setTimeout(publicarCola, 1500); });
 
@@ -154,6 +158,8 @@ async function ejecutar(x) {
   await esperar(800);
 
   registro = { t0: performance.now(), eventos: [], estados: [], serie: [] };
+  x.inicioMs = Date.now(); // para la barra de tiempo restante en las páginas de los grupos
+  cambio();
   const rel = () => +((performance.now() - registro.t0) / 1000).toFixed(2);
   g.enlace.control('marcha');
   g.evento(`Laboratorio: «${escapar(x.nombre)}» en marcha durante ${x.duracion} s`);
@@ -261,7 +267,9 @@ setInterval(() => { if (g.enlace.conectado()) publicarCola(); }, 30000); // por 
 
 function renderGrupos() {
   const ahora = Date.now();
-  $('#lab-grupos').innerHTML = GRUPOS.map((gr) => {
+  const lista = listaGrupos(lab.grupos, lab.experimentos);
+  for (const gr of vistos.keys()) if (!lista.includes(gr)) lista.push(gr);
+  $('#lab-grupos').innerHTML = lista.map((gr) => {
     const on = ahora - (vistos.get(gr) ?? 0) < 45000;
     return `<span class="chip ${on ? 'on' : ''}" title="${on ? 'conectado' : 'sin señal en los últimos 45 s'}">${gr}</span>`;
   }).join('');
@@ -297,6 +305,7 @@ function render() {
     </div>`).join('') : '<p class="sutil">No hay experimentos en cola.</p>';
 
   const hechos = lab.experimentos.filter((x) => x.resultado);
+  const GRUPOS = listaGrupos(lab.grupos, lab.experimentos);
   $('#lab-pred').innerHTML = hechos.length ? `
     <table class="tabla"><thead><tr><th>Experimento</th><th>Medido</th><th>Modelo</th>${GRUPOS.map((gr) => `<th>${gr}</th>`).join('')}<th></th></tr></thead>
     <tbody>${hechos.slice().reverse().map((x) => `<tr>
@@ -342,7 +351,7 @@ $('#lab-auto').addEventListener('change', (e) => {
   cambio();
 });
 $('#lab-descargar').addEventListener('click', () => {
-  descargar(`laboratorio_resumen_${new Date().toISOString().slice(0, 10)}.csv`, csvResumen(lab.experimentos));
+  descargar(`laboratorio_resumen_${new Date().toISOString().slice(0, 10)}.csv`, csvResumen(lab.experimentos, lab.grupos));
   setTimeout(() => descargar(`laboratorio_corridas_${new Date().toISOString().slice(0, 10)}.json`,
     JSON.stringify([...corridas.values()]), 'application/json'), 400);
 });
@@ -351,6 +360,15 @@ $('#lab-limpiar').addEventListener('click', () => {
   const antes = lab.experimentos.length;
   lab.experimentos = lab.experimentos.filter((x) => ['pendiente', 'aprobado'].includes(x.estado) || x.resultado);
   g.evento(`Laboratorio: se quitaron ${antes - lab.experimentos.length} experimentos rechazados o retirados`);
+  cambio();
+});
+
+$('#lab-ngrupos').value = lab.grupos;
+$('#lab-ngrupos').addEventListener('change', (e) => {
+  lab.grupos = Math.min(MAX_GRUPOS, Math.max(1, Math.round(Number(e.target.value)) || GRUPOS_POR_DEFECTO));
+  e.target.value = lab.grupos;
+  guardar('lab:grupos', lab.grupos);
+  renderGrupos();
   cambio();
 });
 
