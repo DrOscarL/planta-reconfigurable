@@ -68,6 +68,13 @@ const enlace = crearEnlace({
     emitir('presencia', id, online);
   },
   info() {},
+  vivo(id) {
+    if (!ESTACIONES[id] || enLinea.get(id) === true) return;
+    enLinea.set(id, true);
+    evento(`Cubo ${ESTACIONES[id].nombre}: en línea (envía datos)`);
+    renderEstaciones();
+    emitir('presencia', id, true);
+  },
   control(orden) {
     if (dinamica !== 'planta') return;
     corriendo = orden === 'marcha';

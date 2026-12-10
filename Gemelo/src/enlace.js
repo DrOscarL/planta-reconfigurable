@@ -27,7 +27,7 @@ export function crearEnlace(eventos) {
     });
     cliente.on('close', () => avisar('conexion', false));
     cliente.on('error', (error) => avisar('error', error.message));
-    cliente.on('message', (topico, carga) => {
+    cliente.on('message', (topico, carga, paquete) => {
       if (!topico.startsWith(`${p}/`)) return;
       const t = topico.slice(p.length + 1);
       const texto = carga.toString();
@@ -38,6 +38,9 @@ export function crearEnlace(eventos) {
       const m = t.match(/^cubo\/(\d+)\/(presencia|info|params|estado|evento)$/);
       if (!m) return avisar('otro', t, texto);
       const id = Number(m[1]);
+      // Un mensaje en vivo (no retenido) del cubo prueba que está conectado, aunque su presencia
+      // retenida diga "offline" (por ejemplo, el testamento de una sesión anterior del mismo ID).
+      if (!paquete?.retain && m[2] !== 'presencia') avisar('vivo', id);
       if (m[2] === 'presencia') avisar('presencia', id, texto === 'online');
       else if (m[2] === 'info') avisar('info', id, json());
       else if (m[2] === 'estado') avisar('estadoCubo', id, json());

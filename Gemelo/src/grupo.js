@@ -91,6 +91,7 @@ const ver = crearEnlace({
   control(orden) { fisica.corriendo = orden === 'marcha'; },
   presencia(id, online) { if (ESTACIONES[id]) { fisica.enLinea.set(id, online); renderEstaciones(); } },
   info() {},
+  vivo(id) { if (ESTACIONES[id] && fisica.enLinea.get(id) !== true) { fisica.enLinea.set(id, true); renderEstaciones(); } },
   estadoCubo(id, d) { if (d?.e) obs.estado(id, d.e); },
   evento(id, ev) { obs.evento(id, ev); },
   params(id, valores) {
