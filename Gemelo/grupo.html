@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grupo · Planta reconfigurable</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/mqtt.min.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+  </script>
+</head>
+<body data-rol="grupo">
+  <header class="barra">
+    <div class="marca">
+      <strong>Planta reconfigurable</strong>
+      <span>Página de los grupos · planta física compartida y planta virtual propia</span>
+    </div>
+
+    <div class="grupo" role="group" aria-label="Vista">
+      <button class="vista activo" data-vista="fisica">Planta física</button>
+      <button class="vista" data-vista="virtual">Mi planta virtual</button>
+    </div>
+
+    <div class="grupo solo-virtual" hidden>
+      <button id="btn-correr" class="primario">Iniciar</button>
+      <button id="btn-reiniciar">Reiniciar</button>
+      <label class="velocidad">Velocidad
+        <select id="velocidad">
+          <option value="1">×1</option><option value="2">×2</option><option value="5" selected>×5</option><option value="10">×10</option><option value="20">×20</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grupo conexion">
+      <span id="pill-mqtt" class="pill">Sin conexión</span>
+      <select id="sel-grupo" aria-label="Grupo">
+        <option value="">Grupo…</option>
+        <option>G1</option><option>G2</option><option>G3</option><option>G4</option><option>G5</option><option>G6</option>
+      </select>
+      <input id="clave" class="corto" type="password" placeholder="clave del curso" autocomplete="current-password" aria-label="Clave del curso">
+      <button id="btn-conectar">Conectar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="columna-escena">
+      <div id="escena" class="escena">
+        <div class="explicacion" id="explicacion-vista"></div>
+        <div class="leyenda">
+          <span><i style="background:#e6e9ef"></i>crudo</span>
+          <span><i style="background:#b58cff"></i>mecanizado</span>
+          <span><i style="background:#5be49b"></i>aprobado</span>
+          <span><i style="background:#d07a32"></i>empacado</span>
+        </div>
+      </div>
+
+      <details class="panel solo-virtual" id="panel-manual" hidden open>
+        <summary>Disposición de mi planta virtual</summary>
+        <p class="sutil">Elige un cubo y luego una celda. «Girar» rota su frente 90°. Esta disposición es solo tuya: no cambia la planta física.</p>
+        <div class="editor">
+          <div id="matriz" class="matriz"></div>
+          <div class="editor-lateral">
+            <div id="paleta" class="paleta"></div>
+            <div class="fila-botones">
+              <button id="btn-girar">Girar 90°</button>
+              <button id="btn-quitar">Quitar</button>
+              <button id="btn-igual-fisica">Igual a la planta física</button>
+              <button id="btn-descargar-virtual">Descargar mi corrida (CSV)</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <section class="panel">
+        <h2>Grafo G = (V, E) <span class="sutil" id="nota-grafo"></span></h2>
+        <div id="grafo" class="grafo"></div>
+        <ul id="problemas" class="problemas"></ul>
+      </section>
+    </section>
+
+    <aside class="columna-panel">
+      <section class="panel">
+        <h2 id="titulo-kpi">Modelo frente a planta física</h2>
+        <div class="kpis">
+          <div class="kpi"><span id="k-th-titulo">Throughput medido</span><b id="k-th">–</b><small id="k-th-nota">productos/min</small></div>
+          <div class="kpi"><span>Throughput del modelo</span><b id="k-thp">–</b><small id="k-cuello">cuello de botella –</small></div>
+          <div class="kpi"><span>Discrepancia e<sub>TH</sub></span><b id="k-e">–</b><small>|TH − TH<sub>modelo</sub>| / TH<sub>modelo</sub></small></div>
+          <div class="kpi"><span>Ley de Little</span><b id="k-little">–</b><small>L medido frente a λ·W</small></div>
+        </div>
+        <div class="contadores">
+          <span id="k-t-titulo">Tiempo en marcha</span> <b id="k-t">0 s</b>
+          <span>En proceso <b id="k-wip">0</b></span>
+          <span>Salidas <b id="k-salidas">0</b></span>
+          <span>Rechazos <b id="k-rechazos">0</b></span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Diseñar un experimento</h2>
+        <div id="exp-aviso"></div>
+        <div class="formulario">
+          <label for="exp-nombre">Nombre</label><input id="exp-nombre" maxlength="60" placeholder="Por ejemplo: mecanizado más rápido">
+          <label for="exp-duracion">Duración</label><span><input id="exp-duracion" type="number" min="90" max="600" step="30" value="180" style="width:90px"> s</span>
+          <span>Parámetros</span><span id="exp-cambios" class="sutil"></span>
+          <span>Modelo</span><span id="exp-modelo" class="sutil"></span>
+          <label for="exp-prediccion">Tu predicción</label><span><input id="exp-prediccion" type="number" min="0" step="0.1" style="width:90px"> productos/min</span>
+        </div>
+        <p class="sutil">Los parámetros del experimento son los de tu planta virtual (cámbialos en «Estaciones» con la vista «Mi planta virtual»). Se ejecutan sobre la disposición actual de la planta física.</p>
+        <button id="exp-enviar" class="primario">Enviar al laboratorio</button>
+      </section>
+
+      <section class="panel">
+        <h2>Cola del laboratorio <span class="sutil" id="cola-nota"></span></h2>
+        <div id="cola"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Resultados e históricos</h2>
+        <div id="resultados"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Estaciones <span class="sutil" id="nota-params"></span></h2>
+        <div id="lista-estaciones"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Eventos</h2>
+        <ul id="eventos" class="eventos"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="src/grupo.js"></script>
+</body>
+</html>

@@ -15,6 +15,13 @@ const FLECHA = { 0: '↓', 90: '→', 180: '↑', 270: '←' };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 
+/* ---------- Rol y avisos para otros módulos ---------- */
+
+// La página del maestro (maestro.html) agrega el laboratorio y la cámara sobre este mismo gemelo.
+const ROL = document.body.dataset.rol || 'completo';
+const oyentes = new Map();
+const emitir = (nombre, ...args) => oyentes.get(nombre)?.forEach((f) => f(...args));
+
 /* ---------- Estado ---------- */
 
 let disposicion = leer('gemelo:disposicion', DISPOSICION_INICIAL);
@@ -40,12 +47,15 @@ const enlace = crearEnlace({
     $('#btn-conectar').textContent = ok ? 'Desconectar' : 'Conectar';
     evento(ok ? 'Conectado al broker MQTT' : 'Sin conexión con el broker');
     renderEstaciones();
+    emitir('conexion', ok);
   },
   error: (m) => evento(`MQTT: ${m}`),
+  otro: (t, texto) => emitir('otro', t, texto),
   topologia(msg) {
     if (!msg || !Array.isArray(msg.estaciones)) return;
     aplicarDisposicion(msg.estaciones, msg.fuente === 'camara' ? 'cámara' : msg.fuente ?? 'externa');
     evento(`Nueva disposición recibida desde la ${fuente}`);
+    emitir('topologia', disposicion);
   },
   modo(m) {
     if ((m === 'sombra' || m === 'gemelo') && m !== modo) cambiarModo(m, false);
@@ -55,15 +65,17 @@ const enlace = crearEnlace({
     enLinea.set(id, online);
     evento(`Cubo ${ESTACIONES[id].nombre}: ${online ? 'en línea' : 'desconectado'}`);
     renderEstaciones();
+    emitir('presencia', id, online);
   },
   info() {},
   control(orden) {
     if (dinamica !== 'planta') return;
     corriendo = orden === 'marcha';
     $('#btn-correr').textContent = corriendo ? 'Pausar' : 'Iniciar';
+    emitir('control', orden);
   },
-  estadoCubo(id, datos) { if (datos?.e) obs.estado(id, datos.e); },
-  evento(id, ev) { obs.evento(id, ev); },
+  estadoCubo(id, datos) { if (datos?.e) obs.estado(id, datos.e); emitir('estadoCubo', id, datos); },
+  evento(id, ev) { obs.evento(id, ev); emitir('evento', id, ev); },
   params(id, valores) {
     if (!ESTACIONES[id] || !valores) return;
     const vigentes = params.get(id);
@@ -72,6 +84,7 @@ const enlace = crearEnlace({
       if (k in vigentes && Number.isFinite(Number(v)) && vigentes[k] !== Number(v)) { vigentes[k] = Number(v); cambio = true; }
     }
     if (cambio) { sim.reiniciarMedicion(); obs.reiniciarMedicion(); }
+    emitir('params', id, valores);
     const p = pendientes.get(id);
     if (p) {
       clearTimeout(p.temporizador);
@@ -249,7 +262,10 @@ function opcionesConexion() {
 }
 function conectarBroker() {
   const o = opcionesConexion();
-  enlace.conectar(o.url, { prefijo: o.prefijo, usuario: o.usuario, clave: $('#clave').value });
+  enlace.conectar(o.url, {
+    prefijo: o.prefijo, usuario: o.usuario, clave: $('#clave').value,
+    extra: ROL === 'maestro' ? ['grupos/#', 'laboratorio/#'] : [], etiqueta: ROL === 'maestro' ? 'maestro' : 'gemelo',
+  });
   evento(`Conectando a ${o.url} (prefijo ${o.prefijo})…`);
 }
 
@@ -417,4 +433,15 @@ if (leer('gemelo:autoconectar', false) || consulta.has('broker')) conectarBroker
 requestAnimationFrame(cuadro);
 
 // Acceso desde la consola del navegador
-window.gemelo = { sim, obs, params, get grafo() { return grafo; }, aplicarDisposicion, predecir: () => predecir(grafo, params) };
+window.gemelo = {
+  sim, obs, params, enlace, enLinea, rol: ROL,
+  get grafo() { return grafo; },
+  get disposicion() { return disposicion; },
+  get fuente() { return fuente; },
+  get modo() { return modo; },
+  get corriendo() { return corriendo; },
+  get dinamica() { return dinamica; },
+  aplicarDisposicion, cambiarModo, cambiarDinamica, evento,
+  predecir: () => (grafo?.valido ? predecir(grafo, params) : null),
+  on(nombre, f) { if (!oyentes.has(nombre)) oyentes.set(nombre, []); oyentes.get(nombre).push(f); },
+};

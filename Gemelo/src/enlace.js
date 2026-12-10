@@ -8,11 +8,12 @@ export function crearEnlace(eventos) {
   const avisar = (nombre, ...args) => eventos[nombre]?.(...args);
 
   // url: wss://broker:puerto/mqtt (web) o ws://localhost:9001 (local)
-  function conectar(url, { prefijo = p, usuario = '', clave = '' } = {}) {
+  // extra: tópicos adicionales (relativos al prefijo) que llegan por el evento genérico `otro`.
+  function conectar(url, { prefijo = p, usuario = '', clave = '', extra = [], etiqueta = 'gemelo' } = {}) {
     desconectar();
     p = prefijo.replace(/\/+$/, '');
     cliente = window.mqtt.connect(url, {
-      clientId: `${p}-gemelo-${Math.random().toString(16).slice(2, 8)}`,
+      clientId: `${p}-${etiqueta}-${Math.random().toString(16).slice(2, 8)}`,
       username: usuario || undefined,
       password: clave || undefined,
       reconnectPeriod: 3000,
@@ -20,7 +21,7 @@ export function crearEnlace(eventos) {
       keepalive: 20,
     });
     cliente.on('connect', () => {
-      cliente.subscribe(['topologia', 'modo', 'control', 'cubo/+/presencia', 'cubo/+/info', 'cubo/+/params', 'cubo/+/estado', 'cubo/+/evento']
+      cliente.subscribe(['topologia', 'modo', 'control', 'cubo/+/presencia', 'cubo/+/info', 'cubo/+/params', 'cubo/+/estado', 'cubo/+/evento', ...extra]
         .map((t) => `${p}/${t}`));
       avisar('conexion', true);
     });
@@ -35,7 +36,7 @@ export function crearEnlace(eventos) {
       if (t === 'modo') return avisar('modo', texto);
       if (t === 'control') return avisar('control', texto);
       const m = t.match(/^cubo\/(\d+)\/(presencia|info|params|estado|evento)$/);
-      if (!m) return;
+      if (!m) return avisar('otro', t, texto);
       const id = Number(m[1]);
       if (m[2] === 'presencia') avisar('presencia', id, texto === 'online');
       else if (m[2] === 'info') avisar('info', id, json());
@@ -65,5 +66,6 @@ export function crearEnlace(eventos) {
     configurar: (id, cambio) => publicar(`cubo/${id}/config/set`, cambio),
     localizar: (id) => publicar(`cubo/${id}/localizar`, ''),
     kpi: (datos) => publicar('gemelo/kpi', datos),
+    publicar,
   };
 }

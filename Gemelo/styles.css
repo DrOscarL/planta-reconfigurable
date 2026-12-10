@@ -13,6 +13,7 @@
   background: var(--fondo);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
 button, select, input {
   font: inherit; color: var(--texto); background: #1a222d; border: 1px solid var(--borde);
@@ -117,3 +118,28 @@ details.panel summary { cursor: pointer; font-size: 0.9rem; }
   main { grid-template-columns: 1fr; }
   .columna-panel { max-height: none; }
 }
+
+/* ---------- Laboratorio (maestro y grupos) ---------- */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip { font-size: 0.75rem; padding: 3px 9px; border-radius: 999px; background: #1a222d; color: var(--sutil); border: 1px solid var(--borde); }
+.chip.on { background: #11301f; color: #7ff0b0; border-color: #1f5a39; }
+.lab-botones { align-items: center; margin-bottom: 8px; }
+.lab-actual { background: #10263a; border: 1px solid #1f4a6e; border-radius: 8px; padding: 7px 10px; font-size: 0.82rem; margin-bottom: 8px; }
+.exp { border-top: 1px solid var(--borde); padding: 8px 0; font-size: 0.82rem; display: flex; flex-direction: column; gap: 4px; }
+.exp:first-child { border-top: 0; }
+.exp-cabeza { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.etq { margin-left: auto; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: #222b36; color: var(--sutil); }
+.etq.aprobado { background: #10263a; color: #7fc4ff; }
+.etq.ejecutando { background: #12391f; color: #7ff0b0; }
+.etq.terminado { background: #1b2a1b; color: #a6e3a6; }
+.etq.rechazado, .etq.fallido, .etq.detenido { background: #4a1a12; color: #ff9b7a; }
+.tabla { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+.tabla th, .tabla td { border-top: 1px solid var(--borde); padding: 4px 3px; text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; }
+.tabla th { color: var(--sutil); font-weight: 600; }
+.cam-controles { align-items: center; margin: 8px 0; }
+.cam-lienzo { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--borde); background: #000; cursor: crosshair; display: block; }
+.formulario { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 0.82rem; }
+.formulario input { width: 100%; }
+.aviso { background: #2b2a1a; color: #e9d27a; border-radius: 8px; padding: 7px 10px; font-size: 0.8rem; }
+.vista.activo { background: #1f3550; border-color: var(--acento); color: #fff; }
+.solo-virtual[hidden] { display: none !important; }

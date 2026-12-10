@@ -1,3 +1,42 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=Gemelo/"><title>Planta reconfigurable</title></head>
-<body><a href="Gemelo/">Abrir el gemelo digital</a></body></html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planta reconfigurable</title>
+  <link rel="stylesheet" href="Gemelo/styles.css">
+  <style>
+    .entrada { max-width: 760px; margin: 60px auto; padding: 0 20px; display: grid; gap: 16px; }
+    .entrada a { display: block; text-decoration: none; color: inherit; }
+    .entrada .panel:hover { border-color: var(--acento); }
+    .entrada h1 { font-size: 1.4rem; margin: 0 0 6px; }
+    .entrada h2 { font-size: 1.05rem; }
+  </style>
+  <script>
+    // Conserva los parámetros del link (por ejemplo ?broker=...) al entrar a cada página.
+    addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('a[data-pagina]').forEach((a) => { a.href = a.dataset.pagina + location.search; });
+    });
+  </script>
+</head>
+<body>
+  <div class="entrada">
+    <div>
+      <h1>Planta reconfigurable</h1>
+      <p class="sutil">Sistema ciberfísico de cubos-estación con gemelo digital web.</p>
+    </div>
+    <a data-pagina="Gemelo/grupo.html" href="Gemelo/grupo.html"><div class="panel">
+      <h2>Grupos</h2>
+      <p class="sutil">Ver la planta física, trabajar en una planta virtual propia, enviar experimentos al laboratorio, predecir y descargar históricos.</p>
+    </div></a>
+    <a data-pagina="Gemelo/maestro.html" href="Gemelo/maestro.html"><div class="panel">
+      <h2>Maestro</h2>
+      <p class="sutil">Cámara y detector de AprilTags, operación de la planta física y gestión de la cola de experimentos.</p>
+    </div></a>
+    <a data-pagina="Gemelo/" href="Gemelo/"><div class="panel">
+      <h2>Gemelo digital</h2>
+      <p class="sutil">La versión original, sin roles.</p>
+    </div></a>
+  </div>
+</body>
+</html>

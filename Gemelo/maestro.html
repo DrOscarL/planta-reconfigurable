@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maestro · Planta reconfigurable</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/mqtt.min.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+  </script>
+</head>
+<body data-rol="maestro">
+  <header class="barra">
+    <div class="marca">
+      <strong>Planta reconfigurable</strong>
+      <span>Página del maestro · cámara, planta física y laboratorio</span>
+    </div>
+
+    <div class="grupo" role="group" aria-label="Modo de operación">
+      <button class="modo activo" data-modo="sombra">Sombra digital</button>
+      <button class="modo" data-modo="gemelo">Gemelo digital</button>
+    </div>
+
+    <label class="velocidad">Dinámica
+      <select id="dinamica">
+        <option value="planta">Planta de cubos (distribuida)</option>
+        <option value="simulacion">Simulación en el gemelo</option>
+      </select>
+    </label>
+
+    <div class="grupo">
+      <button id="btn-correr" class="primario">Iniciar</button>
+      <button id="btn-reiniciar">Reiniciar</button>
+      <label class="velocidad">Velocidad
+        <select id="velocidad">
+          <option value="1">×1</option><option value="2">×2</option><option value="5" selected>×5</option><option value="10">×10</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grupo conexion">
+      <span id="pill-mqtt" class="pill">MQTT desconectado</span>
+      <input id="url-broker" value="wss://broker.emqx.io:8084/mqtt" spellcheck="false" aria-label="Dirección del broker" title="Broker MQTT (wss:// en la web, ws://localhost:9001 en red local)">
+      <input id="prefijo" class="corto" value="droscarl/planta" spellcheck="false" aria-label="Prefijo de tópicos" title="Raíz de los tópicos: la misma de los cubos y el detector">
+      <input id="usuario" class="corto" placeholder="usuario" autocomplete="username" aria-label="Usuario del broker" title="Solo si el broker lo pide">
+      <input id="clave" class="corto" type="password" placeholder="clave" autocomplete="current-password" aria-label="Clave del broker">
+      <button id="btn-conectar">Conectar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="columna-escena">
+      <div id="escena" class="escena">
+        <div class="explicacion" id="explicacion-modo"></div>
+        <div class="leyenda">
+          <span><i style="background:#e6e9ef"></i>crudo</span>
+          <span><i style="background:#b58cff"></i>mecanizado</span>
+          <span><i style="background:#5be49b"></i>aprobado</span>
+          <span><i style="background:#d07a32"></i>empacado</span>
+        </div>
+      </div>
+
+      <details class="panel" id="panel-camara" open>
+        <summary>Cámara cenital <span class="sutil">· detector de AprilTags en el navegador</span> <b id="cam-cuenta"></b></summary>
+        <div class="fila-botones cam-controles">
+          <select id="cam-dispositivo" aria-label="Cámara"></select>
+          <button id="cam-encender" class="primario">Activar cámara</button>
+          <button id="cam-calibrar">Calibrar</button>
+          <span id="cam-cal-botones" class="fila-botones" hidden>
+            <button id="cam-deshacer">Deshacer punto</button>
+            <button id="cam-guardar" class="primario" disabled>Guardar calibración</button>
+            <button id="cam-cancelar">Cancelar</button>
+          </span>
+          <label class="velocidad" title="Corrige un giro sistemático de todos los cubos">Corrección de giro
+            <select id="cam-rotacion"><option>0</option><option>90</option><option>180</option><option>270</option></select>
+          </label>
+          <label class="velocidad"><input type="checkbox" id="cam-publicar" checked> Publicar disposición</label>
+        </div>
+        <p id="cam-estado" class="sutil">Activa la cámara para empezar. Para calibrar, marca las 4 esquinas exteriores de la matriz en sentido horario desde F1 C1.</p>
+        <canvas id="cam-lienzo" class="cam-lienzo" width="1280" height="720"></canvas>
+      </details>
+
+      <details class="panel" id="panel-manual">
+        <summary>Disposición manual <span class="sutil">(para probar sin cámara)</span> · fuente actual <b id="fuente">manual</b></summary>
+        <p class="sutil">Elige un cubo, luego una celda. «Girar» rota su frente 90°. La disposición publicada por la cámara reemplaza a esta.</p>
+        <div class="editor">
+          <div id="matriz" class="matriz"></div>
+          <div class="editor-lateral">
+            <div id="paleta" class="paleta"></div>
+            <div class="fila-botones">
+              <button id="btn-girar">Girar 90°</button>
+              <button id="btn-quitar">Quitar</button>
+              <button id="btn-inicial">Disposición inicial</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <aside class="columna-panel">
+      <section class="panel" id="panel-lab">
+        <h2>Laboratorio <span class="sutil" id="lab-nota"></span></h2>
+        <div id="lab-grupos" class="chips"></div>
+        <div class="fila-botones lab-botones">
+          <label class="velocidad"><input type="checkbox" id="lab-auto"> Ejecución automática de los aprobados</label>
+          <button id="lab-descargar" class="mini">Descargar todo</button>
+          <button id="lab-limpiar" class="mini">Quitar rechazados</button>
+        </div>
+        <div id="lab-actual"></div>
+        <div id="lab-cola"></div>
+      </section>
+
+      <section class="panel" id="panel-pred">
+        <h2>Predicciones frente a mediciones</h2>
+        <div id="lab-pred"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Modelo frente a gemelo</h2>
+        <div class="kpis">
+          <div class="kpi"><span id="k-th-titulo">Throughput medido</span><b id="k-th">–</b><small id="k-th-nota">productos/min</small></div>
+          <div class="kpi"><span>Throughput del modelo</span><b id="k-thp">–</b><small id="k-cuello">cuello de botella –</small></div>
+          <div class="kpi"><span>Discrepancia e<sub>TH</sub></span><b id="k-e">–</b><small id="k-e-nota">|TH − TH<sub>modelo</sub>| / TH<sub>modelo</sub></small></div>
+          <div class="kpi"><span>Ley de Little</span><b id="k-little">–</b><small>L medido frente a λ·W</small></div>
+        </div>
+        <div class="contadores">
+          <span id="k-t-titulo">Tiempo simulado</span> <b id="k-t">0 s</b>
+          <span>En proceso <b id="k-wip">0</b></span>
+          <span>Salidas <b id="k-salidas">0</b></span>
+          <span>Rechazos <b id="k-rechazos">0</b></span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Estaciones <span class="sutil" id="nota-params"></span></h2>
+        <div id="lista-estaciones"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Grafo G = (V, E)</h2>
+        <div id="grafo" class="grafo"></div>
+        <ul id="problemas" class="problemas"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>Eventos</h2>
+        <ul id="eventos" class="eventos"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/laboratorio.js"></script>
+  <script type="module" src="src/camara.js"></script>
+</body>
+</html>
