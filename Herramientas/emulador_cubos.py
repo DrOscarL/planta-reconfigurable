@@ -338,7 +338,7 @@ def main() -> int:
     parser.add_argument("--clave", default="")
     parser.add_argument("--prefijo", default=P, help="Raíz de los tópicos (igual que en cubos y gemelo)")
     parser.add_argument("--ids", type=int, nargs="+", default=list(TIPOS), choices=list(TIPOS))
-    parser.add_argument("--camara", action="store_true", help="Publica la disposicion inicial como si fuera la camara")
+    parser.add_argument("--camara", action="store_true", help="Publica la disposicion inicial completa (8 estaciones) como si fuera la camara")
     args = parser.parse_args()
 
     P = args.prefijo
@@ -351,7 +351,9 @@ def main() -> int:
         camara = nuevo_cliente("emulador-camara")
         conectar(camara)
         camara.loop_start()
-        estaciones = [e for e in DISPOSICION_INICIAL if e["id"] in args.ids]
+        # La disposición incluye los 8 cubos, también los reales que no se emulan (por ejemplo, un cubo
+        # real con el resto emulado): la cámara ve la matriz completa, no solo los cubos emulados.
+        estaciones = DISPOSICION_INICIAL
         camara.publish(f"{P}/topologia", json.dumps({"fuente": "camara", "t": time.time(), "estaciones": estaciones}), qos=1, retain=True)
         print(f"Disposición publicada con {len(estaciones)} estaciones")
     print(f"{len(cubos)} cubos emulados en {args.broker} (prefijo {P}). Ctrl+C para terminar.", flush=True)
