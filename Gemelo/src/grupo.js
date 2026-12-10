@@ -2,8 +2,9 @@
 // diseña experimentos para el laboratorio, predice los de otros grupos y descarga los históricos.
 //
 // Conexión con dos usuarios de HiveMQ y la misma clave del curso:
-//   est-ver     solo suscripción a {prefijo}/#             → ver la planta y el laboratorio
-//   est-grupos  solo publicación en {prefijo}/grupos/#     → enviar experimentos y predicciones
+//   ver-planta       solo suscripción a {prefijo}/#           → ver la planta y el laboratorio
+//   publicar-grupos  solo publicación en {prefijo}/grupos/#   → enviar experimentos y predicciones
+// Los nombres se pueden cambiar en el link con ?ver=...&publicar=...
 // Así ningún estudiante puede escribir en los tópicos de los cubos.
 
 import { DISPOSICION_INICIAL, ESTACIONES, MATRIZ, parametrosPorDefecto } from './estaciones.js';
@@ -27,6 +28,8 @@ const PREFIJO = (consulta.get('prefijo') ?? leer('grupo:prefijo', 'droscarl/plan
 const BROKER = consulta.get('broker') ?? leer('grupo:broker', '');
 if (consulta.get('broker')) guardar('grupo:broker', BROKER);
 guardar('grupo:prefijo', PREFIJO);
+const USUARIO_VER = consulta.get('ver') ?? 'ver-planta';
+const USUARIO_PUBLICAR = consulta.get('publicar') ?? 'publicar-grupos';
 
 /* ---------- Estado ---------- */
 
@@ -107,18 +110,18 @@ const ver = crearEnlace({
   },
 });
 
-let pub = null; // cliente que solo publica (usuario est-grupos)
+let pub = null; // cliente que solo publica (usuario publicar-grupos)
 function conectar() {
   grupo = $('#sel-grupo').value;
   if (!grupo) { evento('Elige tu grupo antes de conectar'); return; }
   if (!BROKER) { evento('Falta la dirección del broker: abre la página desde el link que entregó el profesor'); return; }
   guardar('grupo:grupo', grupo);
   const clave = $('#clave').value;
-  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: 'est-ver', clave, extra: ['laboratorio/#'], etiqueta: `ver-${grupo}` });
+  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#'], etiqueta: `ver-${grupo}` });
   pub?.end(true);
   pub = window.mqtt.connect(BROKER, {
     clientId: `${PREFIJO}-pub-${grupo}-${Math.random().toString(16).slice(2, 8)}`,
-    username: 'est-grupos', password: clave, reconnectPeriod: 4000, connectTimeout: 8000, keepalive: 30,
+    username: USUARIO_PUBLICAR, password: clave, reconnectPeriod: 4000, connectTimeout: 8000, keepalive: 30,
   });
   pub.on('connect', () => { actualizarPill(); hola(); });
   pub.on('close', actualizarPill);

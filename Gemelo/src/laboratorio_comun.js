@@ -7,7 +7,7 @@
 //   grupos/Gk/retirar       grupo → maestro   {eid}                               retira uno propio pendiente
 //   laboratorio/cola        maestro → todos   estado de la cola (retenido)
 //   laboratorio/corrida/E   maestro → todos   datos completos de la corrida E (retenido)
-// Los grupos solo pueden publicar bajo grupos/# (permiso del usuario est-grupos en HiveMQ).
+// Los grupos solo pueden publicar bajo grupos/# (permiso del usuario publicar-grupos en HiveMQ).
 
 import { ESTACIONES, parametrosPorDefecto } from './estaciones.js';
 

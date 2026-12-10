@@ -21,10 +21,10 @@ El plan Serverless asigna un permiso por credencial, con un filtro de tópico.
 | Usuario | Permiso | Filtro | Lo usa |
 |---|---|---|---|
 | `cubos` | Publish and Subscribe | `#` | cubos y página del maestro |
-| `est-ver` | Subscribe Only | `droscarl/planta/#` | página de los grupos (lectura) |
-| `est-grupos` | Publish Only | `droscarl/planta/grupos/#` | página de los grupos (envíos) |
+| `ver-planta` | Subscribe Only | `droscarl/planta/#` | página de los grupos (lectura) |
+| `publicar-grupos` | Publish Only | `droscarl/planta/grupos/#` | página de los grupos (envíos) |
 
-`est-ver` y `est-grupos` llevan la misma clave, que es la clave del curso. Con estos permisos ningún estudiante puede publicar en los tópicos de los cubos. Para comprobarlo, en el Web Client de HiveMQ conéctate como `est-grupos` y publica en `droscarl/planta/control`: el broker debe rechazarlo.
+`ver-planta` y `publicar-grupos` llevan la misma clave, que es la clave del curso. Con estos permisos ningún estudiante puede publicar en los tópicos de los cubos. (Otros nombres de usuario se indican en el link con `&ver=...&publicar=...`.) Para comprobarlo, en el Web Client de HiveMQ conéctate como `publicar-grupos` y publica en `droscarl/planta/control`: el broker debe rechazarlo.
 
 ## Flujo de un experimento
 
