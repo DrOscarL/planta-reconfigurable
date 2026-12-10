@@ -91,6 +91,7 @@ const ver = crearEnlace({
     obs.reiniciarMedicion();
     evento(`Disposición de la planta física recibida desde la ${fisica.fuente}`);
     if (vista === 'fisica') redibujar();
+    renderParametros();
     renderExperimento();
   },
   modo() {},
@@ -357,7 +358,9 @@ function prediccionModelo() {
 
 function renderParametros() {
   const base = parametrosBase();
-  $('#exp-params').innerHTML = ESTACIONES.filter((e) => Object.keys(e.params).length).map((e) => `
+  // Solo las estaciones que están en la planta física (si aún no llega la disposición, todas).
+  const presentes = fisica.grafo?.nodos?.size ? fisica.grafo.nodos : null;
+  $('#exp-params').innerHTML = ESTACIONES.filter((e) => Object.keys(e.params).length && (!presentes || presentes.has(e.id))).map((e) => `
     <span class="est">${e.nombre}</span>
     <span>${Object.entries(e.params).map(([k, p]) => `<label title="${p.texto}">${k}
       <input type="number" data-exp-id="${e.id}" data-exp-k="${k}" min="${p.min}" max="${p.max}" step="${p.paso}"

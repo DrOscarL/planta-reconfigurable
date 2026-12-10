@@ -17,7 +17,7 @@ const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 
 const lab = {
   experimentos: leer('lab:experimentos', []),
-  auto: false,
+  auto: leer('lab:auto', true), // los aprobados se ejecutan solos, en orden
   actual: null, // eid en ejecución
   grupos: leer('lab:grupos', GRUPOS_POR_DEFECTO), // número de grupos del curso
 };
@@ -105,33 +105,41 @@ g.on('conexion', (ok) => { if (ok) setTimeout(publicarCola, 1500); });
 
 /* ---------- Ejecución de una corrida ---------- */
 
+// Solo cuentan los cubos que forman parte del flujo en la disposición actual de la cámara.
+const enUso = () => (g.grafo?.valido ? [...g.grafo.activos].sort((a, b) => a - b) : []);
+
 function faltantes() {
   const problemas = [];
   if (!g.enlace.conectado()) problemas.push('sin conexión al broker');
-  const sin = ESTACIONES.filter((e) => !g.enLinea.get(e.id)).map((e) => e.id);
-  if (sin.length) problemas.push(`cubos sin conexión: ${sin.join(', ')}`);
   if (!g.grafo?.valido) problemas.push('la disposición no forma un flujo válido de Alimentación a Salida');
+  const sin = enUso().filter((id) => !g.enLinea.get(id));
+  if (sin.length) problemas.push(`cubos sin conexión: ${sin.join(', ')}`);
   return problemas;
 }
 
 async function aplicarParametros(parametros) {
-  for (const e of ESTACIONES) if (Object.keys(e.params).length) g.enlace.configurar(e.id, parametros[e.id]);
-  const coincide = () => ESTACIONES.every((e) => Object.entries(parametros[e.id] ?? {})
-    .every(([k, v]) => Math.abs((g.params.get(e.id)?.[k] ?? NaN) - v) < 1e-3));
+  const ids = enUso().filter((id) => Object.keys(ESTACIONES[id].params).length);
+  const enviar = () => ids.forEach((id) => g.enlace.configurar(id, parametros[id]));
+  const coincide = () => ids.every((id) => Object.entries(parametros[id] ?? {})
+    .every(([k, v]) => Math.abs((g.params.get(id)?.[k] ?? NaN) - v) < 1e-3));
+  enviar();
   for (let i = 0; i < 40; i++) { // hasta 8 s esperando la confirmación de los cubos
     if (coincide()) return true;
     await esperar(200);
-    if (i === 20) for (const e of ESTACIONES) if (Object.keys(e.params).length) g.enlace.configurar(e.id, parametros[e.id]);
+    if (i === 20) enviar();
   }
   return coincide();
 }
 
+let ultimoProblema = '';
 async function ejecutar(x) {
   const problemas = faltantes();
   if (problemas.length) {
-    g.evento(`Laboratorio: no se puede iniciar «${escapar(x.nombre)}»: ${problemas.join('; ')}`);
+    const texto = `Laboratorio: no se puede iniciar «${escapar(x.nombre)}»: ${problemas.join('; ')}`;
+    if (texto !== ultimoProblema) { g.evento(texto); avisar(texto, 'alerta'); ultimoProblema = texto; }
     return false;
   }
+  ultimoProblema = '';
   abortar = false;
   lab.actual = x.eid;
   x.estado = 'ejecutando';
@@ -347,6 +355,7 @@ document.addEventListener('click', (e) => {
 
 $('#lab-auto').addEventListener('change', (e) => {
   lab.auto = e.target.checked;
+  guardar('lab:auto', lab.auto);
   g.evento(`Laboratorio: ejecución automática ${lab.auto ? 'activada' : 'desactivada'}`);
   cambio();
 });
