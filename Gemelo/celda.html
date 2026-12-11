@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Celda digital · Inspección y clasificación</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .lienzo-celda { width: 100%; background: #0e141b; border: 1px solid var(--borde); border-radius: 10px; display: block; }
+    .graf { width: 100%; height: 170px; background: #0e141b; border: 1px solid var(--borde); border-radius: 8px; display: block; }
+    .form-celda { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 0.82rem; }
+    .form-celda input[type=number] { width: 84px; }
+    .form-celda select { max-width: 170px; }
+    .reglas { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 0.82rem; }
+    .deslizadores { display: grid; grid-template-columns: auto 1fr 64px; gap: 6px 10px; align-items: center; font-size: 0.82rem; }
+    .deslizadores output { font-variant-numeric: tabular-nums; text-align: right; }
+    .eventos-celda { max-height: 190px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.72rem; margin: 0; padding-left: 0; list-style: none; }
+    .eventos-celda li { border-bottom: 1px solid #18212b; padding: 2px 0; color: #b9c4d0; }
+    .modo button.activo { background: var(--acento); color: #04111f; }
+    .cam-celda { width: 100%; max-height: 240px; object-fit: contain; background: #000; border-radius: 8px; }
+    .nota { font-size: 0.75rem; color: var(--sutil); margin: 6px 0 0; }
+    .leyenda-graf { display: flex; gap: 12px; font-size: 0.72rem; color: var(--sutil); margin-top: 4px; flex-wrap: wrap; }
+    .leyenda-graf i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  </style>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca">
+      <strong>Celda digital</strong>
+      <span>Inspección visual y clasificación con un manipulador de dos eslabones</span>
+    </div>
+    <div class="grupo modo" role="group" aria-label="Modo del brazo">
+      <button data-modo="auto" class="activo">Proceso automático</button>
+      <button data-modo="manual">Brazo manual</button>
+      <button data-modo="etiqueta">Brazo por etiqueta</button>
+    </div>
+    <div class="grupo">
+      <button id="btn-correr" class="primario">Iniciar</button>
+      <button id="btn-reiniciar">Reiniciar</button>
+      <label class="velocidad">Velocidad
+        <select id="velocidad"><option value="1" selected>×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option><option value="30">×30</option></select>
+      </label>
+      <button id="btn-csv">Descargar CSV</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="columna-escena">
+      <canvas id="celda" class="lienzo-celda" width="1200" height="560"></canvas>
+
+      <section class="panel">
+        <h2>Producción acumulada</h2>
+        <canvas id="graf-prod" class="graf" width="1100" height="170"></canvas>
+        <div class="leyenda-graf">
+          <span><i style="background:#2fc27a"></i>aprobadas</span>
+          <span><i style="background:#ff4d4d"></i>rechazadas</span>
+          <span><i style="background:#ffb400"></i>defectos que escapan</span>
+          <span><i style="background:#b58cff"></i>buenas descartadas</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Ángulos de las articulaciones <span class="sutil">· últimos 30 s</span></h2>
+        <canvas id="graf-ang" class="graf" width="1100" height="170"></canvas>
+        <div class="leyenda-graf">
+          <span><i style="background:#3fa3ff"></i>θ₁ hombro</span>
+          <span><i style="background:#ff7a00"></i>θ₂ codo</span>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Registro de eventos <span class="sutil">· marca de tiempo simulada</span></h2>
+        <ul id="eventos" class="eventos-celda"></ul>
+      </section>
+    </section>
+
+    <aside class="columna-panel">
+      <section class="panel">
+        <h2>Indicadores</h2>
+        <div class="kpis">
+          <div class="kpi"><span>Throughput de aprobadas</span><b id="k-th">–</b><small>productos/min</small></div>
+          <div class="kpi"><span>Tiempo de ciclo del robot</span><b id="k-ciclo">–</b><small>s, promedio</small></div>
+          <div class="kpi"><span>Defectos que escapan</span><b id="k-escapan">–</b><small>productos/h</small></div>
+          <div class="kpi"><span>Buenas descartadas</span><b id="k-descartadas">–</b><small>productos/h</small></div>
+          <div class="kpi"><span>Utilización de la cámara</span><b id="k-ucam">–</b><small>fracción del tiempo ocupada</small></div>
+          <div class="kpi"><span>Utilización del robot</span><b id="k-urob">–</b><small>fracción del tiempo ocupado</small></div>
+        </div>
+        <p class="nota">Tiempo simulado <b id="k-t">0 s</b> · piezas en la cinta <b id="k-wip">0</b> · cuello de botella estimado <b id="k-cuello">–</b></p>
+      </section>
+
+      <section class="panel">
+        <h2>Proceso</h2>
+        <div class="form-celda">
+          <label for="p-ta">Tiempo entre llegadas t<sub>a</sub> [s]</label><input id="p-ta" type="number" min="0.5" max="20" step="0.1" value="2.5">
+          <label for="p-d">Fracción de piezas defectuosas d</label><input id="p-d" type="number" min="0" max="1" step="0.01" value="0.10">
+          <label for="p-v">Velocidad de la cinta [m/s]</label><input id="p-v" type="number" min="0.05" max="0.5" step="0.01" value="0.15">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Estación de visión</h2>
+        <div class="form-celda">
+          <label for="v-alg">Algoritmo</label>
+          <select id="v-alg"><option value="A">A · reglas</option><option value="B">B · HOG y SVM</option><option value="C">C · red convolucional</option></select>
+          <label for="v-s">Sensibilidad S</label><input id="v-s" type="number" min="0" max="1" step="0.001" value="0.9">
+          <label for="v-e">Especificidad E</label><input id="v-e" type="number" min="0" max="1" step="0.001" value="0.95">
+          <label for="v-tinf">Tiempo de inferencia t<sub>inf</sub> [ms]</label><input id="v-tinf" type="number" min="0" step="0.01" value="5">
+          <label for="v-f">Factor del dispositivo f</label><input id="v-f" type="number" min="1" step="1" value="100">
+          <label for="v-tmec">Posicionamiento t<sub>mec</sub> [s]</label><input id="v-tmec" type="number" min="0" step="0.1" value="1">
+          <span>Tiempo por pieza t<sub>q</sub> = t<sub>mec</sub> + f·t<sub>inf</sub></span><b id="v-tq">–</b>
+        </div>
+        <p class="nota">Escribe los valores que obtuviste en el laboratorio de visión para el algoritmo elegido.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Lógica del controlador <span class="sutil">· lo que decidirá el PLCnext</span></h2>
+        <div class="reglas">
+          <label for="r-conf">Pieza clasificada conforme</label>
+          <select id="r-conf"><option value="A">contenedor de aprobadas</option><option value="R">contenedor de rechazos</option></select>
+          <label for="r-def">Pieza clasificada defectuosa</label>
+          <select id="r-def"><option value="R">contenedor de rechazos</option><option value="A">contenedor de aprobadas</option></select>
+          <label for="r-reins">Volver a inspeccionar las piezas clasificadas defectuosas</label>
+          <input id="r-reins" type="checkbox">
+          <label for="r-lim">Detener la alimentación con más piezas en la cinta que</label>
+          <input id="r-lim" type="number" min="1" max="12" step="1" value="6">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Manipulador</h2>
+        <div class="form-celda">
+          <label for="m-l1">Longitud l<sub>1</sub> [m]</label><input id="m-l1" type="number" min="0.15" max="0.5" step="0.01" value="0.32">
+          <label for="m-l2">Longitud l<sub>2</sub> [m]</label><input id="m-l2" type="number" min="0.1" max="0.5" step="0.01" value="0.26">
+          <label for="m-w">Velocidad articular máxima [°/s]</label><input id="m-w" type="number" min="10" max="720" step="10" value="180">
+          <label for="m-a">Aceleración articular máxima [°/s²]</label><input id="m-a" type="number" min="20" max="3000" step="10" value="720">
+          <label for="m-g">Tiempo de agarre y de soltar [s]</label><input id="m-g" type="number" min="0" max="3" step="0.05" value="0.3">
+          <label for="m-codo">Configuración del codo</label>
+          <select id="m-codo"><option value="1">codo arriba</option><option value="-1">codo abajo</option></select>
+        </div>
+        <div class="deslizadores" style="margin-top:10px">
+          <label for="j1">θ₁</label><input id="j1" type="range" min="-180" max="180" step="0.5" value="0"><output id="o1">0°</output>
+          <label for="j2">θ₂</label><input id="j2" type="range" min="-170" max="170" step="0.5" value="90"><output id="o2">90°</output>
+        </div>
+        <p class="nota" id="m-nota">En «Brazo manual» los deslizadores mueven las articulaciones. En el lienzo puedes hacer clic en un punto para que el brazo lo alcance con cinemática inversa.</p>
+      </section>
+
+      <section class="panel" id="panel-etiqueta" hidden>
+        <h2>Brazo por etiqueta</h2>
+        <div class="fila-botones">
+          <select id="cam-dispositivo" aria-label="Cámara"></select>
+          <button id="cam-encender" class="primario">Activar cámara</button>
+          <label class="velocidad"><input type="checkbox" id="cam-espejo" checked> Imagen en espejo</label>
+        </div>
+        <p id="cam-estado" class="nota">Muestra a la cámara la tarjeta «10 · Objetivo del brazo». Su posición en la imagen se convierte en el punto que el brazo debe alcanzar.</p>
+        <canvas id="cam-lienzo" class="cam-celda" width="640" height="360"></canvas>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="src/celda.js"></script>
+</body>
+</html>

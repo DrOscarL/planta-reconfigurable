@@ -52,6 +52,21 @@
         </div>
       </div>
 
+      <details class="panel solo-virtual" id="panel-camara" hidden open>
+        <summary>Planta tangible <span class="sutil">· tu cámara lee las etiquetas impresas y arma tu planta virtual</span> <b id="cam-cuenta"></b></summary>
+        <div class="fila-botones cam-controles">
+          <select id="cam-dispositivo" aria-label="Cámara"></select>
+          <button id="cam-encender" class="primario">Activar cámara</button>
+          <label class="velocidad" title="Corrige un giro sistemático de todas las etiquetas">Corrección de giro
+            <select id="cam-rotacion"><option>0</option><option>90</option><option>180</option><option>270</option></select>
+          </label>
+          <label class="velocidad"><input type="checkbox" id="cam-publicar" checked> Aplicar a mi planta</label>
+        </div>
+        <p id="cam-estado" class="sutil">Imprime las etiquetas, recórtalas y ponlas juntas sobre la mesa, alineadas en una grilla. El borde con el nombre de la estación es la parte de atrás: el producto sale por el lado opuesto. No funciona sin conexión a internet la primera vez (descarga OpenCV.js, unos 10 MB).</p>
+        <p id="cam-aviso" class="aviso-texto"></p>
+        <canvas id="cam-lienzo" class="cam-lienzo sin-cursor" width="1280" height="720"></canvas>
+      </details>
+
       <details class="panel solo-virtual" id="panel-manual" hidden open>
         <summary>Disposición de mi planta virtual</summary>
         <p class="sutil">Elige un cubo y luego una celda. «Girar» rota su frente 90°. Esta disposición es solo tuya: no cambia la planta física.</p>
@@ -136,5 +151,6 @@
   </main>
 
   <script type="module" src="src/grupo.js"></script>
+  <script type="module" src="src/camara.js"></script>
 </body>
 </html>

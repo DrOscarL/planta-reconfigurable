@@ -89,7 +89,7 @@ async function encender() {
     await video.play();
     captura.width = lienzo.width = video.videoWidth;
     captura.height = lienzo.height = video.videoHeight;
-    estado('Cámara activa · pon los cubos juntos y alineados entre sí, en cualquier parte de la mesa');
+    estado('Cámara activa · pon las etiquetas juntas y alineadas entre sí, con la parte superior de cada una hacia atrás');
     $('#cam-encender').textContent = 'Apagar cámara';
     temporizador = setInterval(cuadro, PERIODO_MS);
   } catch (error) {
@@ -147,11 +147,17 @@ function publicarSiEstable(res) {
   const clave = JSON.stringify(actual);
   const ahora = performance.now();
   if (clave !== candidata) { candidata = clave; desde = ahora; return; }
-  if (clave === publicada || ahora - desde < ESTABLE_MS || !g.enlace.conectado()) return;
-  g.enlace.publicar('topologia', { fuente: 'camara', t: +(Date.now() / 1000).toFixed(2), estaciones: actual }, true);
+  if (clave === publicada || ahora - desde < ESTABLE_MS) return;
+  if (typeof window.camaraDestino === 'function') {
+    // Página de grupos: la disposición se aplica a la planta virtual local, sin publicar nada.
+    window.camaraDestino(actual);
+  } else {
+    if (!g?.enlace?.conectado()) return;
+    g.enlace.publicar('topologia', { fuente: 'camara', t: +(Date.now() / 1000).toFixed(2), estaciones: actual }, true);
+  }
   publicada = clave;
   const resumen = actual.map((e) => `${e.id}:F${e.row + 1}C${e.col + 1}/${e.rotation}`).join(' ');
-  estado(`Disposición publicada (${actual.length} cubos) · ${resumen}`);
+  estado(`Disposición ${window.camaraDestino ? 'aplicada' : 'publicada'} (${actual.length} estaciones) · ${resumen}`);
 }
 
 /* ---------- Dibujo ---------- */

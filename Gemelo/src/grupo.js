@@ -35,7 +35,7 @@ const USUARIO_PUBLICAR = consulta.get('publicar') ?? 'publicar-grupos';
 /* ---------- Estado ---------- */
 
 let grupo = leer('grupo:grupo', '');
-let vista = 'fisica';
+let vista = BROKER ? 'fisica' : 'virtual';
 let seleccion = null;
 let seleccionEditor = null;
 
@@ -615,11 +615,18 @@ function cuadro(ahora) {
 virtual.grafo = construirGrafo(virtual.disposicion);
 sim.configurar(virtual.grafo, virtual.params);
 fisica.grafo = construirGrafo(fisica.disposicion);
-cambiarVista('fisica');
+cambiarVista(vista);
 renderParametros();
 renderCola();
 renderResultados();
-if (!BROKER) evento('Abre esta página desde el link que entregó el profesor (incluye la dirección del broker)');
+if (!BROKER) evento('Modo sin conexión: trabaja tu planta virtual a mano o con tu cámara y las etiquetas impresas');
 else evento('Elige tu grupo, escribe la clave del curso y pulsa «Conectar»');
 requestAnimationFrame(cuadro);
 window.grupoPagina = { fisica, virtual, get cola() { return cola; }, corridas, obs, sim };
+
+// Planta tangible: camara.js entrega aquí la disposición estable de las etiquetas impresas.
+window.camaraDestino = (estaciones) => {
+  if (vista !== 'virtual') cambiarVista('virtual');
+  nuevaDisposicionVirtual(estaciones.map((e) => ({ id: e.id, row: e.row, col: e.col, rotation: e.rotation })));
+  evento(`Disposición leída por la cámara: ${estaciones.map((e) => `${e.id}→F${e.row + 1}C${e.col + 1}/${e.rotation}°`).join(' ')}`);
+};
