@@ -232,6 +232,15 @@ function renderGrafo() {
     ${grafo.aristas.map(([a, b]) => `<span class="arista">${nombre(a)} → ${nombre(b)}</span>`).join('')}
     ${orden.length ? `<div>Orden del flujo: ${orden.map(nombre).join(' · ')}</div>` : ''}`;
   $('#problemas').innerHTML = grafo.problemas.map((p) => `<li>${p}</li>`).join('');
+  // Matriz de adyacencia y corte mínimo (estaciones que forman el cuello de botella)
+  const ids = [...grafo.nodos.keys()].sort((x, y) => x - y);
+  const hay = new Set(grafo.aristas.map(([i, j]) => `${i}-${j}`));
+  const pred = grafo.valido ? predecir(grafo, actual().params) : null;
+  const corte = new Set(pred?.cuello ?? []);
+  $('#grafo').insertAdjacentHTML('beforeend', ids.length ? `
+    <table class="tabla matriz-ady"><thead><tr><th></th>${ids.map((j) => `<th>${j}</th>`).join('')}</tr></thead>
+    <tbody>${ids.map((i) => `<tr><th class="${corte.has(i) ? 'corte' : ''}" title="${nombre(i)}">${i}</th>${ids.map((j) => `<td class="${hay.has(`${i}-${j}`) ? 'uno' : ''}">${hay.has(`${i}-${j}`) ? 1 : 0}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="sutil">Matriz de adyacencia: a<sub>ij</sub> = 1 si el producto pasa de i a j.${corte.size ? ` Corte mínimo (cuello de botella): ${[...corte].map(nombre).join(' + ')}.` : ''}</div>` : '');
 }
 
 function renderEstaciones() {
@@ -273,6 +282,7 @@ $('#lista-estaciones').addEventListener('change', (e) => {
   sim.reiniciarMedicion();
   guardarVirtual();
   renderEstaciones();
+  renderGrafo();
   renderExperimento();
 });
 $('#lista-estaciones').addEventListener('click', (e) => {

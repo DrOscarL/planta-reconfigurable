@@ -156,3 +156,7 @@ details.panel summary { cursor: pointer; font-size: 0.9rem; }
 .exp-params input.cambiado { border-color: var(--acento); }
 .progreso { height: 6px; background: #1a222d; border-radius: 4px; overflow: hidden; }
 .progreso i { display: block; height: 100%; background: var(--ok); width: 0; transition: width 0.8s linear; }
+.matriz-ady { width: auto; margin-top: 8px; }
+.matriz-ady th, .matriz-ady td { text-align: center; padding: 2px 6px; }
+.matriz-ady td.uno { color: #7ff0b0; font-weight: 700; }
+.matriz-ady th.corte { color: #ffb36b; }
