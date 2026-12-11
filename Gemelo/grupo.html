@@ -20,6 +20,7 @@
     <div class="grupo" role="group" aria-label="Vista">
       <button class="vista activo" data-vista="fisica">Planta física</button>
       <button class="vista" data-vista="virtual">Mi planta virtual</button>
+      <button class="vista" data-vista="robot">Celda robotizada</button>
     </div>
 
     <div class="grupo solo-virtual" hidden>
@@ -51,21 +52,6 @@
           <span><i style="background:#d07a32"></i>empacado</span>
         </div>
       </div>
-
-      <details class="panel solo-virtual" id="panel-camara" hidden open>
-        <summary>Planta tangible <span class="sutil">· tu cámara lee las etiquetas impresas y arma tu planta virtual</span> <b id="cam-cuenta"></b></summary>
-        <div class="fila-botones cam-controles">
-          <select id="cam-dispositivo" aria-label="Cámara"></select>
-          <button id="cam-encender" class="primario">Activar cámara</button>
-          <label class="velocidad" title="Corrige un giro sistemático de todas las etiquetas">Corrección de giro
-            <select id="cam-rotacion"><option>0</option><option>90</option><option>180</option><option>270</option></select>
-          </label>
-          <label class="velocidad"><input type="checkbox" id="cam-publicar" checked> Aplicar a mi planta</label>
-        </div>
-        <p id="cam-estado" class="sutil">Imprime las etiquetas, recórtalas y ponlas juntas sobre la mesa, alineadas en una grilla. El borde con el nombre de la estación es la parte de atrás: el producto sale por el lado opuesto. No funciona sin conexión a internet la primera vez (descarga OpenCV.js, unos 10 MB).</p>
-        <p id="cam-aviso" class="aviso-texto"></p>
-        <canvas id="cam-lienzo" class="cam-lienzo sin-cursor" width="1280" height="720"></canvas>
-      </details>
 
       <details class="panel solo-virtual" id="panel-manual" hidden open>
         <summary>Disposición de mi planta virtual</summary>
@@ -137,9 +123,10 @@
         <h2>Resultados e históricos</h2>
         <div id="resultados"></div>
       </section>
+      <span id="ancla-estaciones" hidden></span>
 
-      <section class="panel">
-        <h2>Estaciones <span class="sutil" id="nota-params"></span></h2>
+      <section class="panel" id="panel-estaciones">
+        <h2 id="titulo-estaciones">Estaciones <span class="sutil" id="nota-params"></span></h2>
         <div id="lista-estaciones"></div>
       </section>
 
@@ -149,8 +136,10 @@
       </section>
     </aside>
   </main>
+  <section id="vista-robot" hidden>
+    <iframe id="marco-robot" title="Celda robotizada" style="width:100%;height:calc(100vh - 80px);border:0;display:block"></iframe>
+  </section>
 
   <script type="module" src="src/grupo.js"></script>
-  <script type="module" src="src/camara.js"></script>
 </body>
 </html>

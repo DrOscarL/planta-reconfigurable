@@ -112,6 +112,7 @@ const ver = crearEnlace({
   otro(t, texto) {
     let d = null;
     try { d = JSON.parse(texto); } catch { return; }
+    if (t === 'celda/tags' && d?.puntos) { ultimasTags = d; enviarTags(); return; }
     if (t === 'laboratorio/cola' && d?.experimentos) {
       if (Number.isFinite(d.t)) desfase = Date.now() - d.t;
       if (d.grupos && d.grupos !== nGrupos) { nGrupos = d.grupos; llenarGrupos();
@@ -133,7 +134,7 @@ function conectar() {
   if (!BROKER) { evento('Falta la dirección del broker: abre la página desde el link que entregó el profesor'); return; }
   guardar('grupo:grupo', grupo);
   const clave = $('#clave').value;
-  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
+  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#', 'celda/#'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
   pub?.end(true);
   pub = null;
   if (!grupo) {
@@ -192,12 +193,27 @@ const EXPLICACION = {
   fisica: '<b>Planta física.</b> Lo que ocurre en los cubos reales, en vivo. Es compartida por todo el curso y solo el '
     + 'laboratorio la opera: para probar algo en ella, diseña un experimento y envíalo a la cola.',
   virtual: '<b>Mi planta virtual.</b> Una simulación que corre en tu navegador, independiente de la de los otros grupos. '
-    + 'Cambia la disposición y los parámetros, compara con el modelo y prepara tus experimentos.',
+    + 'Cambia la disposición (abajo) y los parámetros (a la derecha), pulsa Iniciar y compara con el modelo. '
+    + 'Puedes agregar la estación 8, Celda robotizada.',
 };
 
 function cambiarVista(nueva) {
+  document.querySelectorAll('.vista').forEach((b) => b.classList.toggle('activo', b.dataset.vista === nueva));
+  const robot = nueva === 'robot';
+  $('#vista-robot').hidden = !robot;
+  document.querySelector('main').hidden = robot;
+  document.querySelectorAll('.solo-virtual').forEach((el) => { el.hidden = nueva !== 'virtual'; });
+  if (robot) {
+    const marco = $('#marco-robot');
+    if (!marco.src) { marco.src = 'robot.html?embebida'; marco.addEventListener('load', enviarTags); }
+    return;
+  }
   vista = nueva;
-  document.querySelectorAll('.vista').forEach((b) => b.classList.toggle('activo', b.dataset.vista === vista));
+  // En la planta virtual, sus parámetros van primero para que el grupo pruebe sin enviar nada al laboratorio.
+  const aside = document.querySelector('.columna-panel');
+  const panelEst = $('#panel-estaciones');
+  if (vista === 'virtual') aside.prepend(panelEst); else $('#ancla-estaciones').after(panelEst);
+  $('#titulo-estaciones').firstChild.textContent = vista === 'virtual' ? 'Parámetros de mi planta virtual ' : 'Estaciones ';
   document.querySelectorAll('.solo-virtual').forEach((el) => { el.hidden = vista !== 'virtual'; });
   $('#explicacion-vista').innerHTML = EXPLICACION[vista];
   $('#titulo-kpi').textContent = vista === 'fisica' ? 'Modelo frente a planta física' : 'Modelo frente a mi planta virtual';
@@ -247,7 +263,7 @@ function renderEstaciones() {
   const a = actual();
   if (!a.grafo) return;
   const editable = vista === 'virtual';
-  $('#nota-params').textContent = editable ? 'parámetros de mi planta virtual (editables)' : 'planta física (solo lectura)';
+  $('#nota-params').textContent = editable ? '· editables, corren solo en tu navegador' : 'planta física (solo lectura)';
   const ids = [...a.grafo.nodos.keys()].sort((x, y) => x - y);
   $('#lista-estaciones').innerHTML = ids.map((id) => {
     const def = ESTACIONES[id];
@@ -630,3 +646,10 @@ window.camaraDestino = (estaciones) => {
   nuevaDisposicionVirtual(estaciones.map((e) => ({ id: e.id, row: e.row, col: e.col, rotation: e.rotation })));
   evento(`Disposición leída por la cámara: ${estaciones.map((e) => `${e.id}→F${e.row + 1}C${e.col + 1}/${e.rotation}°`).join(' ')}`);
 };
+
+// Posiciones de la celda robotizada que publica la cámara del maestro (tópico celda/tags).
+let ultimasTags = null;
+function enviarTags() {
+  const marco = $('#marco-robot');
+  if (ultimasTags && marco?.contentWindow) marco.contentWindow.postMessage({ tipo: 'celda-tags', puntos: ultimasTags.puntos }, '*');
+}

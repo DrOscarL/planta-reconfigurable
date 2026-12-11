@@ -88,7 +88,7 @@ export function crearCalibracion({ esquinas, cols = 7, rows = 5, rotacion = 0 })
 export function disposicion(detecciones, cal) {
   const mejores = new Map();
   for (const d of detecciones) {
-    if (d.id < 0 || d.id > 7) continue;
+    if (d.id < 0 || d.id > 8) continue;
     const centro = d.esquinas.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]);
     const celda = cal.celda(centro);
     if (!celda) continue;
@@ -117,7 +117,7 @@ const centroDe = (e) => e.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [
 export function disposicionRelativa(detecciones, { cols = 7, rows = 5, rotacion = 0 } = {}) {
   const mejores = new Map();
   for (const d of detecciones) {
-    if (d.id < 0 || d.id > 7) continue;
+    if (d.id < 0 || d.id > 8) continue;
     if (!mejores.has(d.id) || d.lado > mejores.get(d.id).lado) mejores.set(d.id, d);
   }
   const tags = [...mejores.values()].map((d) => ({ ...d, centro: centroDe(d.esquinas) }));

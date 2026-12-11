@@ -109,6 +109,40 @@ const EQUIPOS = {
   MACHINING_A(u, acento) { return mecanizado(u, acento); },
   MACHINING_B(u, acento) { return mecanizado(u, acento); },
 
+  // Celda robotizada: cinta corta y manipulador de seis articulaciones tipo UR3 que toma y deja productos.
+  ROBOT_CELL(u, acento) {
+    tramoDeCinta(u, 0.9, 0.17);
+    const gris = mat(0xd5d9de);
+    const azul = mat(0x3a7bd5);
+    u.cilindro(0.07, 0.08, 0.05, [0.26, 0.025, 0.12], gris);
+    const base = new THREE.Group();
+    base.position.set(0.26, 0.05, 0.12);
+    u.g.add(base);
+    const brazo = u.cilindro(0.055, 0.055, 0.1, [0, 0.05, 0], azul, 16, base);
+    const hombro = new THREE.Group();
+    hombro.position.set(0, 0.11, 0);
+    base.add(hombro);
+    u.caja([0.05, 0.26, 0.05], [0, 0.13, 0], gris, hombro);
+    const codo = new THREE.Group();
+    codo.position.set(0, 0.26, 0);
+    hombro.add(codo);
+    u.cilindro(0.035, 0.035, 0.08, [0, 0, 0], azul, 16, codo).rotation.z = Math.PI / 2;
+    u.caja([0.04, 0.04, 0.22], [0, 0, -0.11], gris, codo);
+    u.caja([0.05, 0.08, 0.05], [0, -0.04, -0.22], azul, codo);
+    const senal = torreDeSenal(u, [-0.3, 0, 0.32], 0.4);
+    void brazo;
+    return {
+      ...senal,
+      puestos: () => new THREE.Vector3(0, 0.25, 0),
+      animar(estado, t) {
+        const activo = estado === 'RUN';
+        base.rotation.y = activo ? 0.9 * Math.sin(t * 2.2) : 0;
+        hombro.rotation.x = activo ? -0.5 + 0.25 * Math.sin(t * 4.4) : -0.3;
+        codo.rotation.x = activo ? 0.9 + 0.3 * Math.cos(t * 4.4) : 1.0;
+      },
+    };
+  },
+
   // Pórtico de inspección con cámara, barra de escaneo y monitor.
   QUALITY(u, acento) {
     tramoDeCinta(u, 0.9, 0.17);

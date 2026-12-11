@@ -1,4 +1,4 @@
-// Catálogo de las ocho estaciones. El índice es el ID del AprilTag y del cubo.
+// Catálogo de las estaciones (0 a 7 son los cubos originales; 8 es la celda robotizada, por ahora solo virtual). El índice es el ID del AprilTag y del cubo.
 // Debe coincidir con Integracion/CONTRATO_MQTT.md y con el firmware de los cubos.
 
 export const MATRIZ = { cols: 7, rows: 5 };
@@ -52,6 +52,13 @@ export const ESTACIONES = [
     },
   },
   { id: 7, type: 'OUTPUT', nombre: 'Salida', icono: '⬡', color: 0xff3c78, salidas: [], params: {} },
+  {
+    id: 8, type: 'ROBOT_CELL', nombre: 'Celda robotizada', icono: '⟁', color: 0x3a7bd5, salidas: FRENTE,
+    params: {
+      tc: { def: 4.0, min: 0.5, max: 60, paso: 0.1, unidad: 's', texto: 'Tiempo de ciclo del robot' },
+      cv: { def: 0.1, min: 0, max: 1.5, paso: 0.05, unidad: '', texto: 'Coeficiente de variación' },
+    },
+  },
 ];
 
 export const parametrosPorDefecto = (id) =>

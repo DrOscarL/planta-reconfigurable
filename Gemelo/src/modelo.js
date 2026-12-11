@@ -21,6 +21,7 @@ export function capacidad(id, p) {
     case 'MACHINING_A':
     case 'MACHINING_B': return 1 / p.tp;
     case 'QUALITY': return 1 / p.tq;
+    case 'ROBOT_CELL': return 1 / p.tc;
     case 'PACKING': return p.n / p.tk;
     default: return INF;
   }

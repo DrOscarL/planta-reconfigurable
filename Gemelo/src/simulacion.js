@@ -48,6 +48,8 @@ export function crearSimulacion({ aleatorio = Math.random } = {}) {
         // Distribución gamma con media tp y coeficiente de variación cv (siempre positiva).
         return p.cv > 0 ? gamma(1 / (p.cv * p.cv), aleatorio) * p.tp * p.cv * p.cv : p.tp;
       case 'QUALITY': return p.tq;
+      case 'ROBOT_CELL':
+        return p.cv > 0 ? gamma(1 / (p.cv * p.cv), aleatorio) * p.tc * p.cv * p.cv : p.tc;
       default: return 0;
     }
   }

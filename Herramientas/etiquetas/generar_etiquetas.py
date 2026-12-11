@@ -7,7 +7,8 @@ from reportlab.pdfgen import canvas
 TARJETAS = [
     (0, 'Alimentación', 'salida ↓'), (1, 'Transporte', 'salida ↓'), (2, 'Almacén intermedio', 'salidas ↙ ↘'),
     (3, 'Mecanizado A', 'salida ↓'), (4, 'Mecanizado B', 'salida ↓'), (5, 'Inspección', 'salida ↓'),
-    (6, 'Empaquetado', 'salida ↓'), (7, 'Salida', ''), (10, 'Objetivo del brazo', 'celda digital'),
+    (6, 'Empaquetado', 'salida ↓'), (7, 'Salida', ''), (8, 'Celda robotizada', 'salida ↓'),
+    (9, 'Base del robot', 'celda robotizada'), (10, 'Toma', 'celda robotizada'), (11, 'Depósito', 'celda robotizada'), (12, 'Descarte', 'celda robotizada'),
 ]
 LADO, TAG = 6 * cm, 4.2 * cm
 dic = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
@@ -26,7 +27,10 @@ for k, t in enumerate([
     c.drawString(2 * cm, H - 2.3 * cm - k * 0.45 * cm, t)
 x0, y0 = (W - 3 * LADO) / 2, H - 4.2 * cm - LADO
 for i, (tid, nombre, nota) in enumerate(TARJETAS):
-    x, y = x0 + (i % 3) * LADO, y0 - (i // 3) * LADO
+    if i and i % 12 == 0:
+        c.showPage()
+    k = i % 12
+    x, y = x0 + (k % 3) * LADO, y0 - (k // 3) * LADO
     c.setStrokeColorRGB(.7, .7, .7); c.setDash(2, 2); c.rect(x, y, LADO, LADO); c.setDash()
     img = cv2.generateImageMarker if False else cv2.aruco.generateImageMarker(dic, tid, 400)
     img = cv2.copyMakeBorder(img, 50, 50, 50, 50, cv2.BORDER_CONSTANT, value=255)

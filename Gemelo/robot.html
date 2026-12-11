@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Celda robotizada</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js", "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js" } }
+  </script>
+  <style>
+    body.embebida header.barra { display: none; }
+    body.embebida main { padding: 0; }
+    #vista3d { width: 100%; height: 460px; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; position: relative; }
+    #vista3d canvas { display: block; }
+    .sobre { position: absolute; left: 10px; top: 10px; background: rgba(11,15,20,.82); border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; font-size: .78rem; max-width: 420px; }
+    .graf { width: 100%; height: 170px; background: #0e141b; border: 1px solid var(--borde); border-radius: 8px; display: block; }
+    .form-celda { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: .82rem; }
+    .form-celda input[type=number] { width: 84px; }
+    .articulaciones { display: grid; grid-template-columns: 26px 1fr 64px; gap: 4px 8px; align-items: center; font-size: .8rem; }
+    .articulaciones output { text-align: right; font-variant-numeric: tabular-nums; }
+    .tabla-tiempos { width: 100%; font-size: .78rem; border-collapse: collapse; }
+    .tabla-tiempos td, .tabla-tiempos th { padding: 3px 4px; border-bottom: 1px solid #1c2530; text-align: right; }
+    .tabla-tiempos td:first-child, .tabla-tiempos th:first-child { text-align: left; }
+    .eventos-celda { max-height: 160px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: .72rem; margin: 0; padding: 0; list-style: none; }
+    .eventos-celda li { border-bottom: 1px solid #18212b; padding: 2px 0; color: #b9c4d0; }
+    .nota { font-size: .75rem; color: var(--sutil); margin: 6px 0 0; }
+    .leyenda-graf { display: flex; gap: 12px; font-size: .72rem; color: var(--sutil); margin-top: 4px; flex-wrap: wrap; }
+    .leyenda-graf i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .modo button.activo { background: var(--acento); color: #04111f; }
+    .barra-celda { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca"><strong>Celda robotizada</strong><span>Manipulador de seis articulaciones tipo UR3</span></div>
+  </header>
+  <main>
+    <section class="columna-escena">
+      <div class="barra-celda">
+        <div class="grupo modo" role="group" aria-label="Modo">
+          <button data-modo="auto" class="activo">Proceso automático</button>
+          <button data-modo="manual">Brazo manual</button>
+        </div>
+        <button id="btn-correr" class="primario">Iniciar</button>
+        <button id="btn-reiniciar">Reiniciar</button>
+        <label class="velocidad">Velocidad
+          <select id="velocidad"><option value="1">×1</option><option value="2" selected>×2</option><option value="5">×5</option><option value="10">×10</option><option value="30">×30</option></select>
+        </label>
+        <button id="btn-csv">Descargar CSV</button>
+      </div>
+      <div id="vista3d">
+        <div class="sobre" id="sobre">Arrastra las marcas de <b style="color:#3fa3ff">toma</b>, <b style="color:#2fc27a">depósito</b> y <b style="color:#ff4d4d">descarte</b> sobre la mesa para cambiar las posiciones.</div>
+      </div>
+
+      <section class="panel">
+        <h2>Ángulos de las articulaciones <span class="sutil">· últimos 20 s</span></h2>
+        <canvas id="graf-ang" class="graf" width="1100" height="170"></canvas>
+        <div class="leyenda-graf" id="leyenda-ang"></div>
+      </section>
+      <section class="panel">
+        <h2>Producción acumulada</h2>
+        <canvas id="graf-prod" class="graf" width="1100" height="170"></canvas>
+        <div class="leyenda-graf">
+          <span><i style="background:#2fc27a"></i>conformes depositadas</span>
+          <span><i style="background:#ff4d4d"></i>rechazadas descartadas</span>
+          <span><i style="background:#8794a4"></i>llegadas</span>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Registro de eventos</h2>
+        <ul id="eventos" class="eventos-celda"></ul>
+      </section>
+    </section>
+
+    <aside class="columna-panel">
+      <section class="panel">
+        <h2>Indicadores</h2>
+        <div class="kpis">
+          <div class="kpi"><span>Throughput de la celda</span><b id="k-th">–</b><small>piezas/min</small></div>
+          <div class="kpi"><span>Capacidad del robot</span><b id="k-cap">–</b><small>piezas/min, 60 / ciclo medio</small></div>
+          <div class="kpi"><span>Utilización del robot</span><b id="k-urob">–</b><small>fracción del tiempo</small></div>
+          <div class="kpi"><span>Utilización del empujador</span><b id="k-uemp">–</b><small>fracción del tiempo</small></div>
+        </div>
+        <p class="nota">Tiempo simulado <b id="k-t">0 s</b> · piezas en la cinta <b id="k-wip">0</b> · cuello de botella <b id="k-cuello">–</b></p>
+      </section>
+
+      <section class="panel">
+        <h2>Análisis de tiempos del ciclo</h2>
+        <table class="tabla-tiempos">
+          <thead><tr><th>Tramo</th><th>Conforme [s]</th><th>Rechazada [s]</th></tr></thead>
+          <tbody id="tabla-tiempos"></tbody>
+        </table>
+        <p class="nota">Tiempos medidos de los ciclos completos. En el modo con empujador las rechazadas no pasan por el robot.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Proceso y descarte</h2>
+        <div class="form-celda">
+          <label for="p-ta">Tiempo entre llegadas t<sub>a</sub> [s]</label><input id="p-ta" type="number" min="0.5" step="0.1" value="6">
+          <label for="p-p">Fracción rechazada en la Inspección p</label><input id="p-p" type="number" min="0" max="1" step="0.01" value="0.2">
+          <label for="p-v">Velocidad de la cinta [m/s]</label><input id="p-v" type="number" min="0.02" max="0.5" step="0.01" value="0.12">
+          <label for="p-modo">Descarte de las rechazadas</label>
+          <select id="p-modo"><option value="empujador">empujador neumático en la cinta</option><option value="robot">el robot las lleva al descarte</option></select>
+          <label for="p-temp">Carrera del empujador, ida y vuelta [s]</label><input id="p-temp" type="number" min="0.1" step="0.1" value="1.2">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Manipulador</h2>
+        <div class="form-celda">
+          <label for="m-w">Velocidad articular máxima [°/s]</label><input id="m-w" type="number" min="10" max="360" step="10" value="180">
+          <label for="m-a">Aceleración articular máxima [°/s²]</label><input id="m-a" type="number" min="20" max="2000" step="10" value="400">
+          <label for="m-g">Tiempo de agarre y de soltar [s]</label><input id="m-g" type="number" min="0" step="0.05" value="0.4">
+          <label for="m-h">Altura de aproximación [m]</label><input id="m-h" type="number" min="0.02" max="0.3" step="0.01" value="0.10">
+        </div>
+        <div class="articulaciones" id="articulaciones" style="margin-top:10px"></div>
+        <p class="nota" id="m-efector"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Posiciones de la mesa <span class="sutil" id="fuente-pos">· definidas a mano</span></h2>
+        <div class="form-celda">
+          <label for="usar-mesa">Usar las etiquetas de la mesa del profesor</label><input id="usar-mesa" type="checkbox" checked>
+        </div>
+        <p class="nota" id="pos-texto"></p>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="src/robot.js"></script>
+</body>
+</html>

@@ -134,6 +134,7 @@ function cuadro() {
   const imagen = ctxCaptura.getImageData(0, 0, captura.width, captura.height);
   ultimas = detectar(imagen);
   ctx.putImageData(imagen, 0, 0);
+  publicarCeldaRobot(ultimas);
   const res = disposicionRelativa(ultimas, { cols: MATRIZ.cols, rows: MATRIZ.rows, rotacion: Number($('#cam-rotacion').value) });
   dibujar(res);
   if (res.problema) { estado(`No se publica: ${res.problema}`); candidata = ''; return; }
@@ -211,3 +212,42 @@ $('#cam-publicar').addEventListener('change', () => { publicada = ''; });
 if (navigator.mediaDevices?.enumerateDevices) listarCamaras().catch(() => {});
 else estado('Este navegador no permite usar la cámara (se necesita https o localhost)');
 window.camara = { cargarOpenCV, encender, apagar, cuadro, detectar, get ultimas() { return ultimas; } };
+
+/* ---------- Celda robotizada: etiquetas 9 (base), 10 (toma), 11 (depósito) y 12 (descarte) ---------- */
+// La etiqueta 9 fija el sistema de coordenadas: origen en su centro, x hacia su borde derecho e y hacia el borde
+// con el nombre. Con la cámara mirando desde arriba basta una transformación de semejanza: la escala sale del lado
+// medio de todas las etiquetas (miden lo mismo) y la orientación, de los bordes de la etiqueta 9.
+const LADO_ETIQUETA = 0.042; // lado del cuadrado negro impreso [m]
+const NOMBRES_ROBOT = { 10: 'toma', 11: 'deposito', 12: 'descarte' };
+let ultimaCelda = '';
+let ultimaCeldaMs = 0;
+
+const resta = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const suma = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const unitario = (v) => { const n = Math.hypot(...v) || 1; return [v[0] / n, v[1] / n]; };
+const centroDe = (e) => e.reduce((s, q) => [s[0] + q[0] / 4, s[1] + q[1] / 4], [0, 0]);
+const ladoMedio = (e) => [0, 1, 2, 3].reduce((s, k) => s + Math.hypot(...resta(e[(k + 1) % 4], e[k])), 0) / 4;
+
+function publicarCeldaRobot(detecciones) {
+  const base = detecciones.find((d) => d.id === 9);
+  const otras = detecciones.filter((d) => NOMBRES_ROBOT[d.id]);
+  if (!base || !otras.length) return;
+  const e = base.esquinas; // orden: superior izquierda, superior derecha, inferior derecha, inferior izquierda
+  const ex = unitario(suma(resta(e[1], e[0]), resta(e[2], e[3])));
+  const ey = unitario(suma(resta(e[0], e[3]), resta(e[1], e[2])));
+  const escala = LADO_ETIQUETA / ([base, ...otras].reduce((s, d) => s + ladoMedio(d.esquinas), 0) / (otras.length + 1));
+  const c0 = centroDe(e);
+  const puntos = {};
+  for (const d of otras) {
+    const v = resta(centroDe(d.esquinas), c0);
+    puntos[NOMBRES_ROBOT[d.id]] = [escala * (v[0] * ex[0] + v[1] * ex[1]), escala * (v[0] * ey[0] + v[1] * ey[1])].map((x) => +x.toFixed(3));
+  }
+  const nota = document.querySelector('#cam-celda');
+  if (nota) nota.textContent = `Celda robotizada · ${Object.entries(puntos).map(([n, [x, y]]) => `${n === 'deposito' ? 'depósito' : n} (${x.toFixed(2)}, ${y.toFixed(2)}) m`).join(' · ')}`;
+  const clave = JSON.stringify(puntos);
+  const ahora = performance.now();
+  if (clave === ultimaCelda || ahora - ultimaCeldaMs < 500 || !g?.enlace?.conectado?.()) return;
+  ultimaCelda = clave;
+  ultimaCeldaMs = ahora;
+  g.enlace.publicar('celda/tags', { t: +(Date.now() / 1000).toFixed(2), puntos }, true);
+}
