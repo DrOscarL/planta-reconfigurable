@@ -631,7 +631,7 @@ function cuadro(ahora) {
 virtual.grafo = construirGrafo(virtual.disposicion);
 sim.configurar(virtual.grafo, virtual.params);
 fisica.grafo = construirGrafo(fisica.disposicion);
-cambiarVista(vista);
+cambiarVista(new URLSearchParams(location.search).get('vista') === 'robot' ? 'robot' : vista);
 renderParametros();
 renderCola();
 renderResultados();

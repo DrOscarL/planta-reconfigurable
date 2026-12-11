@@ -17,6 +17,7 @@
       <span>Página del maestro · cámara, planta física y laboratorio</span>
     </div>
 
+    <div class="grupo"><button id="btn-celda-robot" title="Abre la celda robotizada en otra pestaña, con las posiciones de las etiquetas de la mesa">Celda robotizada</button></div>
     <div class="grupo" role="group" aria-label="Modo de operación">
       <button class="modo activo" data-modo="sombra">Sombra digital</button>
       <button class="modo" data-modo="gemelo">Gemelo digital</button>
@@ -152,5 +153,12 @@
   <script type="module" src="src/main.js"></script>
   <script type="module" src="src/laboratorio.js"></script>
   <script type="module" src="src/camara.js"></script>
+  <script>
+    document.getElementById('btn-celda-robot').addEventListener('click', () => {
+      const q = new URLSearchParams(location.search);
+      q.set('vista', 'robot');
+      window.open('grupo.html?' + q.toString(), '_blank');
+    });
+  </script>
 </body>
 </html>
