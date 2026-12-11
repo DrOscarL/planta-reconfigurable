@@ -51,6 +51,38 @@ function puntoHerramienta(q) {
 
 const envolver = (q) => Math.atan2(Math.sin(q), Math.cos(q));
 
+// Jacobiano geométrico 6×6 en el punto de agarre: para la articulación i, Jv = z(i−1) × (p − o(i−1)) y Jω = z(i−1).
+function jacobiano(q) {
+  const T = marcos(q);
+  const z6 = ejeZ(T[6]);
+  const p = origen(T[6]).map((v, k) => v + z6[k] * HERRAMIENTA);
+  const J = Array.from({ length: 6 }, () => new Array(6).fill(0));
+  for (let i = 0; i < 6; i++) {
+    const z = ejeZ(T[i]);
+    const o = origen(T[i]);
+    const r = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    const v = [z[1] * r[2] - z[2] * r[1], z[2] * r[0] - z[0] * r[2], z[0] * r[1] - z[1] * r[0]];
+    for (let k = 0; k < 3; k++) { J[k][i] = v[k]; J[k + 3][i] = z[k]; }
+  }
+  return J;
+}
+function determinante(A) {
+  const M = A.map((f) => [...f]);
+  const n = M.length;
+  let d = 1;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-15) return 0;
+    if (p !== c) { [M[c], M[p]] = [M[p], M[c]]; d = -d; }
+    d *= M[c][c];
+    for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k < n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return d;
+}
+// Índice de manipulabilidad de Yoshikawa: w = √det(J Jᵀ). Para J cuadrada, w = |det J|; vale 0 en una singularidad.
+const manipulabilidad = (q) => Math.abs(determinante(jacobiano(q)));
+
 // Error de la tarea: posición del punto de agarre y eje de la herramienta apuntando hacia abajo.
 function errorTarea(q, p) {
   const T = marcos(q)[6];
@@ -553,6 +585,9 @@ function dibujarGraficos() {
   const ha = historiaAng.filter((f) => f[0] >= reloj - 20);
   grafico($('#graf-ang'), COLORES_ART.map((color, j) => ({ color, puntos: ha.map((f) => [f[0], f[j + 1]]) })),
     { tMin: Math.max(0, reloj - 20), tMax: Math.max(20, reloj), yMin: -360, yMax: 360, unidad: '°' });
+  const hw = ha.filter((f) => Number.isFinite(f.w));
+  grafico($('#graf-w'), [{ color: '#7fc4ff', puntos: hw.map((f) => [f[0], f.w]) }],
+    { tMin: Math.max(0, reloj - 20), tMax: Math.max(20, reloj), yMin: 0, yMax: Math.max(1, ...hw.map((f) => f.w)) * 1.15, unidad: '' });
   const hp = historiaProd;
   if (hp.length) {
     const yMax = Math.max(5, ...hp.map((f) => f[3])) * 1.1;
@@ -605,7 +640,11 @@ function cuadro(ahora) {
     $(`#oq${j}`).textContent = `${(st.robot.q[j] / RAD).toFixed(1)}°`;
   }
   const tcp = actualizarRobot(st.robot.q, !st.robot.tarea?.agarrada);
+  const wMan = manipulabilidad(st.robot.q);
   $('#m-efector').textContent = `Punto de agarre (${tcp.map((v) => v.toFixed(3)).join(', ')}) m${st.robot.aviso ? ` · ${st.robot.aviso}` : ''}`;
+  $('#k-w').textContent = (wMan * 1000).toLocaleString('es-CL', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  $('#k-w').style.color = wMan < 0.0005 ? 'var(--mal)' : '';
+  if (historiaAng.length) historiaAng[historiaAng.length - 1].w = wMan * 1000;
   dibujar3D(tcp);
   dibujarGraficos();
   indicadores(p);
@@ -668,4 +707,4 @@ reiniciar();
 cambiarModo('auto');
 actualizarGeometria();
 requestAnimationFrame(cuadro);
-window.celdaRobot = { get st() { return st; }, inversa, puntoHerramienta, marcos, fijarPunto, get puntos() { return puntos; } };
+window.celdaRobot = { get st() { return st; }, inversa, jacobiano, manipulabilidad, puntoHerramienta, marcos, fijarPunto, get puntos() { return puntos; } };

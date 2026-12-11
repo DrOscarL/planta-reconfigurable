@@ -59,6 +59,10 @@
         <div class="leyenda-graf" id="leyenda-ang"></div>
       </section>
       <section class="panel">
+        <h2>Índice de manipulabilidad w <span class="sutil">· ×10⁻³ · últimos 20 s</span></h2>
+        <canvas id="graf-w" class="graf" width="1100" height="140" style="height:140px"></canvas>
+      </section>
+      <section class="panel">
         <h2>Producción acumulada</h2>
         <canvas id="graf-prod" class="graf" width="1100" height="170"></canvas>
         <div class="leyenda-graf">
@@ -81,6 +85,7 @@
           <div class="kpi"><span>Capacidad del robot</span><b id="k-cap">–</b><small>piezas/min, 60 / ciclo medio</small></div>
           <div class="kpi"><span>Utilización del robot</span><b id="k-urob">–</b><small>fracción del tiempo</small></div>
           <div class="kpi"><span>Utilización del empujador</span><b id="k-uemp">–</b><small>fracción del tiempo</small></div>
+          <div class="kpi"><span>Manipulabilidad w de Yoshikawa</span><b id="k-w">–</b><small>×10⁻³ · w = √det(J Jᵀ), 0 en una singularidad</small></div>
         </div>
         <p class="nota">Tiempo simulado <b id="k-t">0 s</b> · piezas en la cinta <b id="k-wip">0</b> · cuello de botella <b id="k-cuello">–</b></p>
       </section>

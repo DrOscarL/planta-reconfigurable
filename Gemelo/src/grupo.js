@@ -194,7 +194,7 @@ const EXPLICACION = {
     + 'laboratorio la opera: para probar algo en ella, diseña un experimento y envíalo a la cola.',
   virtual: '<b>Mi planta virtual.</b> Una simulación que corre en tu navegador, independiente de la de los otros grupos. '
     + 'Cambia la disposición (abajo) y los parámetros (a la derecha), pulsa Iniciar y compara con el modelo. '
-    + 'Puedes agregar la estación 8, Celda robotizada.',
+    + '',
 };
 
 function cambiarVista(nueva) {
@@ -321,7 +321,7 @@ function renderEditor() {
   }
   $('#matriz').innerHTML = html;
   const colocados = new Set(virtual.disposicion.map((e) => e.id));
-  $('#paleta').innerHTML = ESTACIONES.map((e) => `<button data-id="${e.id}" class="${seleccionEditor === e.id ? 'sel' : ''} ${colocados.has(e.id) ? 'colocado' : ''}" style="border-left:4px solid ${hex(e.color)}">${e.id} ${e.nombre}</button>`).join('');
+  $('#paleta').innerHTML = ESTACIONES.filter((e) => e.disponible !== false).map((e) => `<button data-id="${e.id}" class="${seleccionEditor === e.id ? 'sel' : ''} ${colocados.has(e.id) ? 'colocado' : ''}" style="border-left:4px solid ${hex(e.color)}">${e.id} ${e.nombre}</button>`).join('');
 }
 function nuevaDisposicionVirtual(d) {
   virtual.disposicion = d;

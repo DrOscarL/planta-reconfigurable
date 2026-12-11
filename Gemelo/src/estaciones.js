@@ -53,7 +53,7 @@ export const ESTACIONES = [
   },
   { id: 7, type: 'OUTPUT', nombre: 'Salida', icono: '⬡', color: 0xff3c78, salidas: [], params: {} },
   {
-    id: 8, type: 'ROBOT_CELL', nombre: 'Celda robotizada', icono: '⟁', color: 0x3a7bd5, salidas: FRENTE,
+    id: 8, type: 'ROBOT_CELL', nombre: 'Celda robotizada', icono: '⟁', color: 0x3a7bd5, salidas: FRENTE, disponible: false,
     params: {
       tc: { def: 4.0, min: 0.5, max: 60, paso: 0.1, unidad: 's', texto: 'Tiempo de ciclo del robot' },
       cv: { def: 0.1, min: 0, max: 1.5, paso: 0.05, unidad: '', texto: 'Coeficiente de variación' },

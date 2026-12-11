@@ -291,7 +291,7 @@ function renderEditor() {
   }
   $('#matriz').innerHTML = html;
   const colocados = new Set(disposicion.map((e) => e.id));
-  $('#paleta').innerHTML = ESTACIONES.map((e) => `<button data-id="${e.id}" class="${seleccionEditor === e.id ? 'sel' : ''} ${colocados.has(e.id) ? 'colocado' : ''}" style="border-left:4px solid ${hex(e.color)}">${e.id} ${e.nombre}</button>`).join('');
+  $('#paleta').innerHTML = ESTACIONES.filter((e) => e.disponible !== false).map((e) => `<button data-id="${e.id}" class="${seleccionEditor === e.id ? 'sel' : ''} ${colocados.has(e.id) ? 'colocado' : ''}" style="border-left:4px solid ${hex(e.color)}">${e.id} ${e.nombre}</button>`).join('');
 }
 
 $('#paleta').addEventListener('click', (e) => {
