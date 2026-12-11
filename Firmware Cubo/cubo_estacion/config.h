@@ -55,5 +55,12 @@
 #define LED_PIN       4                      // GPIO de datos: el pin rotulado "4" de la SuperMini, justo bajo "3.3"
 #define LED_KHZ       800                    // velocidad: 800 (rápido) o 400 (WS2811 lento)
 #define LED_ORDEN     "RGB"                  // orden de los colores; si salen cambiados prueba "GRB" o "BRG"
-#define LED_BRILLO    160                    // 0 a 255
+#define LED_BRILLO    60                     // 0 a 255 (60 basta en interior y consume la mitad que 160)
+
+// Ahorro de energía para cubos con batería: CPU a 80 MHz y radio WiFi en modo de suspensión del módem
+// una vez conectado (despierta en cada baliza del router; agrega unos 100 ms de latencia, que el proceso
+// tolera). Si un cubo pierde la conexión MQTT con frecuencia, prueba con 0.
+#ifndef CUBO_AHORRO_ENERGIA
+#define CUBO_AHORRO_ENERGIA 1
+#endif
 #define LED_PRUEBA_ARRANQUE 1                // 1 = al encender muestra rojo, verde, azul y blanco (comprueba el LED sin red)

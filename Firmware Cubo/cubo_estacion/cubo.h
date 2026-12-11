@@ -9,7 +9,7 @@
 #include "catalogo.h"
 #include "led.h"
 
-static const char *FW_VERSION = "2.1.0";
+static const char *FW_VERSION = "2.2.0";
 
 LedWs2811 led;
 #if MQTT_TLS

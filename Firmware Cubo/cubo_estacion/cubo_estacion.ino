@@ -205,6 +205,9 @@ void atenderSerie() {
 /* ---------- Programa ---------- */
 
 void setup() {
+#if CUBO_AHORRO_ENERGIA
+  setCpuFrequencyMhz(80);  // mínimo con WiFi en el ESP32-C3
+#endif
   Serial.begin(115200);
   delay(500);
   iniciarLed();
@@ -251,6 +254,9 @@ void setup() {
 void loop() {
   atenderSerie();
   if (WiFi.status() == WL_CONNECTED) {
+#if CUBO_AHORRO_ENERGIA
+    if (!WiFi.getSleep()) WiFi.setSleep(true);  // se conecta con la radio despierta y luego la suspende
+#endif
     conectarMqtt();
     mqtt.loop();
   }
