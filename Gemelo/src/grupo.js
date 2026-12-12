@@ -678,7 +678,7 @@ function registrarEventoFisico(id, ev) {
     if (previo === undefined || seq > previo) ultimoSeq.set(id, seq);
     totalPerdidos += perdidos;
   }
-  registroFisico.push({ llegada: ahora, rel: (ahora - T0_REGISTRO) / 1000, id, estacion: ESTACIONES[id]?.nombre ?? '', t: ev?.t ?? '', pid: ev?.pid ?? '', etapa: ev?.etapa ?? '', edad: ev?.edad ?? '', ts: ts ?? '', seq: seq ?? '', latencia: latencia ?? '' });
+  registroFisico.push({ llegada: ahora, rel: (ahora - T0_REGISTRO) / 1000, id, estacion: ESTACIONES[id]?.nombre ?? '', t: ev?.t ?? '', pid: ev?.pid ?? '', etapa: ev?.etapa ?? '', edad: ev?.edad ?? '', sensor: ev?.t === 'sensor' ? ev.v : '', ts: ts ?? '', seq: seq ?? '', latencia: latencia ?? '' });
   if (registroFisico.length > 20000) registroFisico.splice(0, registroFisico.length - 20000);
   const n = document.querySelector('#reg-cuenta');
   if (n) {
@@ -690,8 +690,8 @@ function registrarEventoFisico(id, ev) {
   }
 }
 document.querySelector('#btn-registro')?.addEventListener('click', () => {
-  const filas = ['llegada_iso,t_rel_s,cubo,estacion,evento,pieza,etapa,edad_ms,ts_cubo_ms,seq,latencia_ms',
-    ...registroFisico.map((e) => [new Date(e.llegada).toISOString(), e.rel.toFixed(3), e.id, `"${e.estacion}"`, e.t, e.pid, e.etapa, e.edad, e.ts, e.seq, e.latencia].join(','))];
+  const filas = ['llegada_iso,t_rel_s,cubo,estacion,evento,pieza,etapa,edad_ms,sensor,ts_cubo_ms,seq,latencia_ms',
+    ...registroFisico.map((e) => [new Date(e.llegada).toISOString(), e.rel.toFixed(3), e.id, `"${e.estacion}"`, e.t, e.pid, e.etapa, e.edad, e.sensor, e.ts, e.seq, e.latencia].join(','))];
   const blob = new Blob([filas.join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

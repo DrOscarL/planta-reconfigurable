@@ -325,6 +325,10 @@ class CuboEmulado:
             if self.marcha and self.valido and self.cliente.is_connected():
                 self.procesar(dt)
                 self.ofrecer()
+            presente = len(self.productos) > 0
+            if presente != getattr(self, "sensor_presente", False):
+                self.sensor_presente = presente
+                self.pub(f"{self.base}/evento", self._sellar({"t": "sensor", "v": 1 if presente else 0, "ocup": len(self.productos)}))
             e = self.estado()
             ahora = time.monotonic()
             if e != self.ultimo_estado or ahora - self.ultima_pub > 3:

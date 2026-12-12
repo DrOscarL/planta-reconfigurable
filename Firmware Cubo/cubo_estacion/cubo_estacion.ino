@@ -105,12 +105,36 @@ void iniciarLed() {
   Serial.printf("LED WS2811: GPIO %d · %d kHz · orden %s\n", led.pin(), led.khz(), orden.c_str());
 }
 
+// Sensor virtual de presencia: la estación emula un sensor que se activa cuando entra la primera pieza
+// y se desactiva cuando sale la última. Cada cambio se publica como evento "sensor" con su hora de origen
+// (ts) y número de secuencia (seq), y en ese mismo instante el LED da un destello blanco: así el cambio
+// del sensor virtual deja una huella física que se puede filmar y comparar con la pantalla del gemelo.
+#define DESTELLO_MS 300
+void actualizarLed();
+bool sensorPresente = false;
+uint32_t destelloHasta = 0;
+
+void revisarSensorVirtual() {
+  const bool presente = nProductos > 0;
+  if (presente == sensorPresente) return;
+  sensorPresente = presente;
+  destelloHasta = millis() + DESTELLO_MS;
+  actualizarLed();  // el destello se enciende antes de publicar: el LED marca el instante del sensor
+  JsonDocument doc;
+  doc["t"] = "sensor";
+  doc["v"] = presente ? 1 : 0;
+  doc["ocup"] = nProductos;
+  sellar(doc);
+  publicarJson(base + "/evento", doc);
+}
+
 void actualizarLed() {
   const uint32_t t = millis();
   const bool parpadeo = (t / 250) % 2;
   const bool rapido = (t / 100) % 2;
   const Tipo &k = tipo();
   if (t < localizarHasta) return pintar(255, 255, 255, rapido ? 1.0f : 0.0f);
+  if (t < destelloHasta) return pintar(255, 255, 255, 1.0f);  // destello del sensor virtual
   if (WiFi.status() != WL_CONNECTED || !mqtt.connected()) return pintar(255, 255, 255, parpadeo ? 0.6f : 0.0f);
 
   const String e = estadoLocal();
@@ -274,6 +298,7 @@ void loop() {
     ofrecer();     // los productos terminados pasan al cubo siguiente
   }
   if (mqtt.connected()) {
+    revisarSensorVirtual();
     publicarEstado();
     if (ahora - ultimoInfo > 15000) { ultimoInfo = ahora; publicarInfo(); }
   }
