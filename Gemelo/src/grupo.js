@@ -100,7 +100,7 @@ const ver = crearEnlace({
   info() {},
   vivo(id) { if (ESTACIONES[id] && fisica.enLinea.get(id) !== true) { fisica.enLinea.set(id, true); renderEstaciones(); } },
   estadoCubo(id, d) { if (d?.e) obs.estado(id, d.e); },
-  evento(id, ev) { obs.evento(id, ev); },
+  evento(id, ev) { obs.evento(id, ev); registrarEventoFisico(id, ev); },
   params(id, valores) {
     if (!ESTACIONES[id] || !valores) return;
     const p = fisica.params.get(id);
@@ -113,6 +113,8 @@ const ver = crearEnlace({
     let d = null;
     try { d = JSON.parse(texto); } catch { return; }
     if (t === 'celda/tags' && d?.puntos) { ultimasTags = d; enviarTags(); return; }
+    if (t === 'laboratorio/latencia' && d?.cubos) { mostrarLatenciaPlanta(d); return; }
+    if (t.startsWith('grupos/') && t.endsWith('/ping') && d?.n !== undefined && pingPendiente?.n === d.n) { pingPendiente.resolver(performance.now() - pingPendiente.t0); return; }
     if (t === 'laboratorio/cola' && d?.experimentos) {
       if (Number.isFinite(d.t)) desfase = Date.now() - d.t;
       if (d.grupos && d.grupos !== nGrupos) { nGrupos = d.grupos; llenarGrupos();
@@ -134,7 +136,7 @@ function conectar() {
   if (!BROKER) { evento('Falta la dirección del broker: abre la página desde el link que entregó el profesor'); return; }
   guardar('grupo:grupo', grupo);
   const clave = $('#clave').value;
-  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#', 'celda/#'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
+  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#', 'celda/#', 'grupos/+/ping'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
   pub?.end(true);
   pub = null;
   if (!grupo) {
@@ -203,6 +205,7 @@ function cambiarVista(nueva) {
   $('#vista-robot').hidden = !robot;
   document.querySelector('main').hidden = robot;
   document.querySelectorAll('.solo-virtual').forEach((el) => { el.hidden = nueva !== 'virtual'; });
+  document.querySelectorAll('.solo-fisica').forEach((el) => { el.hidden = nueva !== 'fisica'; });
   if (robot) {
     const marco = $('#marco-robot');
     if (!marco.src) { marco.src = 'robot.html?embebida'; marco.addEventListener('load', enviarTags); }
@@ -215,6 +218,7 @@ function cambiarVista(nueva) {
   if (vista === 'virtual') aside.prepend(panelEst); else $('#ancla-estaciones').after(panelEst);
   $('#titulo-estaciones').firstChild.textContent = vista === 'virtual' ? 'Parámetros de mi planta virtual ' : 'Estaciones ';
   document.querySelectorAll('.solo-virtual').forEach((el) => { el.hidden = vista !== 'virtual'; });
+  document.querySelectorAll('.solo-fisica').forEach((el) => { el.hidden = vista !== 'fisica'; });
   $('#explicacion-vista').innerHTML = EXPLICACION[vista];
   $('#titulo-kpi').textContent = vista === 'fisica' ? 'Modelo frente a planta física' : 'Modelo frente a mi planta virtual';
   redibujar();
@@ -653,3 +657,77 @@ function enviarTags() {
   const marco = $('#marco-robot');
   if (ultimasTags && marco?.contentWindow) marco.contentWindow.postMessage({ tipo: 'celda-tags', puntos: ultimasTags.puntos }, '*');
 }
+
+/* ---------- Sincronización: registro de eventos de la planta física y latencia ---------- */
+// Cada evento de un cubo se guarda con la hora en que llegó a esta página. Con ese registro se reconstruye la
+// trayectoria de cada pieza (pid) a través de las estaciones y se miden los tiempos entre eventos.
+const registroFisico = [];
+const ultimoSeq = new Map();
+let totalPerdidos = 0;
+const T0_REGISTRO = Date.now();
+function registrarEventoFisico(id, ev) {
+  const ahora = Date.now();
+  // Firmware 2.3.0 o superior: ts es la hora del cubo (NTP) al ocurrir el evento y seq su número de secuencia.
+  const ts = Number(ev?.ts) || null;
+  const latencia = ts ? ahora - ts : null;
+  const seq = Number.isFinite(Number(ev?.seq)) ? Number(ev.seq) : null;
+  let perdidos = 0;
+  if (seq !== null) {
+    const previo = ultimoSeq.get(id);
+    if (previo !== undefined && seq > previo + 1) perdidos = seq - previo - 1;
+    if (previo === undefined || seq > previo) ultimoSeq.set(id, seq);
+    totalPerdidos += perdidos;
+  }
+  registroFisico.push({ llegada: ahora, rel: (ahora - T0_REGISTRO) / 1000, id, estacion: ESTACIONES[id]?.nombre ?? '', t: ev?.t ?? '', pid: ev?.pid ?? '', etapa: ev?.etapa ?? '', edad: ev?.edad ?? '', ts: ts ?? '', seq: seq ?? '', latencia: latencia ?? '' });
+  if (registroFisico.length > 20000) registroFisico.splice(0, registroFisico.length - 20000);
+  const n = document.querySelector('#reg-cuenta');
+  if (n) {
+    const lats = registroFisico.slice(-200).map((e) => e.latencia).filter((x) => x !== '');
+    const media = lats.length ? lats.reduce((a, b) => a + b, 0) / lats.length : null;
+    n.textContent = `${registroFisico.length} eventos registrados`
+      + (media !== null ? ` · latencia media de los últimos ${lats.length}: ${media.toFixed(0)} ms` : '')
+      + (seq !== null ? ` · mensajes perdidos: ${totalPerdidos}` : '');
+  }
+}
+document.querySelector('#btn-registro')?.addEventListener('click', () => {
+  const filas = ['llegada_iso,t_rel_s,cubo,estacion,evento,pieza,etapa,edad_ms,ts_cubo_ms,seq,latencia_ms',
+    ...registroFisico.map((e) => [new Date(e.llegada).toISOString(), e.rel.toFixed(3), e.id, `"${e.estacion}"`, e.t, e.pid, e.etapa, e.edad, e.ts, e.seq, e.latencia].join(','))];
+  const blob = new Blob([filas.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `registro_eventos_${grupo || 'grupo'}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+function mostrarLatenciaPlanta(m) {
+  const caja = document.querySelector('#lat-planta');
+  if (!caja) return;
+  const filas = Object.entries(m.cubos).map(([id, r]) => r.media === undefined
+    ? `<tr><td>${id} · ${ESTACIONES[id]?.nombre ?? ''}</td><td colspan="3">${r.sinParametros ? 'sin parámetros: no se mide' : 'sin respuesta'}</td></tr>`
+    : `<tr><td>${id} · ${ESTACIONES[id]?.nombre ?? ''}</td><td>${r.media}</td><td>${r.de}</td><td>${(r.media / 2).toFixed(1)}</td></tr>`).join('');
+  caja.innerHTML = `<table class="tabla-lat"><thead><tr><th>Cubo</th><th>RTT [ms]</th><th>Desv. [ms]</th><th>≈ un sentido [ms]</th></tr></thead><tbody>${filas}</tbody></table>`
+    + `<p class="sutil">Medido por el maestro a las ${new Date(m.t).toLocaleTimeString('es-CL')}</p>`;
+}
+
+// Latencia propia: el grupo publica un mensaje y mide cuánto tarda en recibirlo de vuelta desde el broker.
+let pingPendiente = null;
+async function medirLatenciaPropia() {
+  if (!grupo || !pub?.connected) { document.querySelector('#lat-propia').textContent = 'Conéctate y elige tu grupo primero.'; return; }
+  const muestras = [];
+  for (let n = 0; n < 10; n++) {
+    const rtt = await new Promise((resolver) => {
+      const limite = setTimeout(() => { pingPendiente = null; resolver(null); }, 3000);
+      pingPendiente = { n, t0: performance.now(), resolver: (x) => { clearTimeout(limite); pingPendiente = null; resolver(x); } };
+      pub.publish(`${PREFIJO}/grupos/${grupo}/ping`, JSON.stringify({ n }), { qos: 0 });
+    });
+    if (rtt !== null) muestras.push(rtt);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  const media = muestras.reduce((s, x) => s + x, 0) / (muestras.length || 1);
+  const de = Math.sqrt(muestras.reduce((s, x) => s + (x - media) ** 2, 0) / Math.max(1, muestras.length - 1));
+  document.querySelector('#lat-propia').textContent = muestras.length
+    ? `Navegador → broker → navegador: ${media.toFixed(1)} ± ${de.toFixed(1)} ms (${muestras.length} de 10 mediciones) · ≈ un sentido ${(media / 2).toFixed(1)} ms`
+    : 'Sin respuesta del broker.';
+}
+document.querySelector('#btn-lat-propia')?.addEventListener('click', medirLatenciaPropia);

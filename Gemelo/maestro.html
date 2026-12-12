@@ -111,6 +111,12 @@
         <div id="lab-cola"></div>
       </section>
 
+      <section class="panel" id="panel-latencia">
+        <h2>Latencia de la planta física</h2>
+        <p class="sutil">Tiempo de ida y vuelta maestro → broker → cubo → broker → maestro, en modo gemelo. El resultado se publica para los grupos.</p>
+        <div class="fila-botones"><button id="btn-latencia" class="primario">Medir latencia</button></div>
+        <div id="latencia-resultado"></div>
+      </section>
       <section class="panel" id="panel-pred">
         <h2>Predicciones frente a mediciones</h2>
         <div id="lab-pred"></div>
@@ -153,6 +159,7 @@
   <script type="module" src="src/main.js"></script>
   <script type="module" src="src/laboratorio.js"></script>
   <script type="module" src="src/camara.js"></script>
+  <script type="module" src="src/latencia.js"></script>
   <script>
     document.getElementById('btn-celda-robot').addEventListener('click', () => {
       const q = new URLSearchParams(location.search);

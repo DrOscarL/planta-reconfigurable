@@ -15,6 +15,7 @@ void publicarEvento(const char *t, const Producto &p, uint32_t edad) {
   doc["pid"] = p.pid;
   doc["etapa"] = p.etapa;
   if (edad) doc["edad"] = edad;
+  sellar(doc);
   publicarJson(base + "/evento", doc);
 }
 
@@ -142,5 +143,6 @@ void publicarEstado() {
   doc["ocup"] = nProductos;
   doc["cap"] = capacidad();
   doc["activo"] = activo[cuboId];
+  sellar(doc, false);
   publicarJson(base + "/estado", doc, true);
 }

@@ -199,6 +199,9 @@ void atenderSerie() {
                   modoGemelo ? "gemelo" : "sombra", enMarcha ? "marcha" : "pausa", estadoLocal(), nProductos,
                   capacidad(), nSuc[cuboId]);
     for (uint8_t i = 0; i < tipo().nParams; i++) Serial.printf("  %s = %.3f\n", tipo().params[i].nombre, valores[i]);
+    const uint64_t ts = tiempoMs();
+    if (ts) Serial.printf("  reloj NTP: %llu ms UTC · secuencia %lu\n", ts, (unsigned long)secuencia);
+    else Serial.println("  reloj NTP: sin sincronizar");
   }
 }
 
@@ -240,6 +243,7 @@ void setup() {
   WiFi.setTxPower(CUBO_WIFI_TX_POWER);
 #endif
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  configTime(0, 0, NTP_SERVIDOR_1, NTP_SERVIDOR_2);  // hora UTC; SNTP la pide cuando hay WiFi y la renueva cada hora
 #if MQTT_TLS
   wifiClient.setInsecure();
 #endif
@@ -253,6 +257,8 @@ void setup() {
 
 void loop() {
   atenderSerie();
+  static bool avisoReloj = false;
+  if (!avisoReloj && relojSincronizado()) { avisoReloj = true; Serial.println("Reloj sincronizado por NTP"); }
   if (WiFi.status() == WL_CONNECTED) {
 #if CUBO_AHORRO_ENERGIA
     if (!WiFi.getSleep()) WiFi.setSleep(true);  // se conecta con la radio despierta y luego la suspende

@@ -58,9 +58,15 @@
 #define LED_BRILLO    60                     // 0 a 255 (60 basta en interior y consume la mitad que 160)
 
 // Ahorro de energía para cubos con batería: CPU a 80 MHz y radio WiFi en modo de suspensión del módem
-// una vez conectado (despierta en cada baliza del router; agrega unos 100 ms de latencia, que el proceso
-// tolera). Si un cubo pierde la conexión MQTT con frecuencia, prueba con 0.
+// una vez conectado (despierta en cada baliza del router; agrega unos 100 ms de latencia). Con alimentación
+// de 5 V queda apagado: la latencia que se mide en clase es la de la red y no la del ahorro de energía.
 #ifndef CUBO_AHORRO_ENERGIA
-#define CUBO_AHORRO_ENERGIA 1
+#define CUBO_AHORRO_ENERGIA 0
 #endif
+
+// Reloj: el ESP32-C3 no tiene un reloj de tiempo real con batería; al encender su hora parte en 1970.
+// Se sincroniza por NTP al conectarse al WiFi y el sistema la resincroniza cada hora. Con ella cada evento
+// lleva su marca de tiempo de origen (ts, milisegundos UTC) y un número de secuencia (seq).
+#define NTP_SERVIDOR_1 "pool.ntp.org"
+#define NTP_SERVIDOR_2 "time.google.com"
 #define LED_PRUEBA_ARRANQUE 1                // 1 = al encender muestra rojo, verde, azul y blanco (comprueba el LED sin red)

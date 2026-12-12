@@ -160,3 +160,7 @@ details.panel summary { cursor: pointer; font-size: 0.9rem; }
 .matriz-ady th, .matriz-ady td { text-align: center; padding: 2px 6px; }
 .matriz-ady td.uno { color: #7ff0b0; font-weight: 700; }
 .matriz-ady th.corte { color: #ffb36b; }
+
+.tabla-lat { width: 100%; border-collapse: collapse; font-size: .78rem; margin-top: 6px; }
+.tabla-lat th, .tabla-lat td { padding: 3px 4px; border-bottom: 1px solid #1c2530; text-align: right; }
+.tabla-lat th:first-child, .tabla-lat td:first-child { text-align: left; }

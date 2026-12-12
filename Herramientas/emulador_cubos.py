@@ -173,11 +173,19 @@ class CuboEmulado:
                 self.pub(f"{self.base}/params", self.params, True)
                 print(f"[cubo {self.id} {self.tipo}] parámetros guardados y confirmados: {self.params}")
 
+    def _sellar(self, datos: dict, con_secuencia: bool = True) -> dict:
+        """Igual que el firmware 2.3.0: marca de tiempo de origen (ms UTC) y, en los eventos, número de secuencia."""
+        datos = {**datos, "ts": int(time.time() * 1000)}
+        if con_secuencia:
+            self.secuencia = getattr(self, "secuencia", 0) + 1
+            datos["seq"] = self.secuencia
+        return datos
+
     def _evento(self, t: str, p: dict, edad: float | None = None) -> None:
         datos = {"t": t, "pid": p["pid"], "etapa": p["etapa"]}
         if edad is not None:
             datos["edad"] = round(edad * 1000)
-        self.pub(f"{self.base}/evento", datos)
+        self.pub(f"{self.base}/evento", self._sellar(datos))
 
     # ---------- proceso de la estación ----------
 
@@ -321,7 +329,7 @@ class CuboEmulado:
             ahora = time.monotonic()
             if e != self.ultimo_estado or ahora - self.ultima_pub > 3:
                 self.ultimo_estado, self.ultima_pub = e, ahora
-                self.pub(f"{self.base}/estado", {"e": e, "ocup": len(self.productos), "cap": self.capacidad(), "activo": self.id in self.activos}, True)
+                self.pub(f"{self.base}/estado", self._sellar({"e": e, "ocup": len(self.productos), "cap": self.capacidad(), "activo": self.id in self.activos}, False), True)
 
     def cerrar(self) -> None:
         self.pub(f"{self.base}/presencia", "offline", True)

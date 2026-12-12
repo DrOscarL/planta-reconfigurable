@@ -1,15 +1,18 @@
 // Estado global del cubo: comunicación, identidad y parámetros guardados en memoria.
 #pragma once
+#define ARDUINOJSON_USE_LONG_LONG 1  // marcas de tiempo de 64 bits (milisegundos desde 1970)
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <sys/time.h>
+#include <time.h>
 #include "config.h"
 #include "catalogo.h"
 #include "led.h"
 
-static const char *FW_VERSION = "2.2.0";
+static const char *FW_VERSION = "2.3.0";
 
 LedWs2811 led;
 #if MQTT_TLS
@@ -34,6 +37,26 @@ float param(const char *nombre) {
   for (uint8_t i = 0; i < tipo().nParams; i++)
     if (strcmp(tipo().params[i].nombre, nombre) == 0) return valores[i];
   return 0;
+}
+
+/* ---------- Reloj sincronizado por NTP ---------- */
+
+uint32_t secuencia = 0;  // número de secuencia de los eventos (permite detectar eventos perdidos o desordenados)
+
+// Milisegundos UTC desde 1970; 0 mientras el reloj no se haya sincronizado por NTP.
+uint64_t tiempoMs() {
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  if (tv.tv_sec < 1700000000) return 0;  // antes de noviembre de 2023: el reloj aún no tiene la hora
+  return (uint64_t)tv.tv_sec * 1000ULL + (uint64_t)(tv.tv_usec / 1000);
+}
+bool relojSincronizado() { return tiempoMs() != 0; }
+
+// Agrega la marca de tiempo de origen y, a los eventos, el número de secuencia.
+void sellar(JsonDocument &doc, bool conSecuencia = true) {
+  const uint64_t ts = tiempoMs();
+  if (ts) doc["ts"] = ts;
+  if (conSecuencia) doc["seq"] = ++secuencia;
 }
 
 void publicarJson(const String &topico, JsonDocument &doc, bool retener = false) {
@@ -135,5 +158,6 @@ void publicarInfo() {
   doc["fw"] = FW_VERSION;
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
+  doc["ntp"] = relojSincronizado();
   publicarJson(base + "/info", doc, true);
 }
