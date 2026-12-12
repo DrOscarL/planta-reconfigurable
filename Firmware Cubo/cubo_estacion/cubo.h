@@ -1,6 +1,5 @@
 // Estado global del cubo: comunicación, identidad y parámetros guardados en memoria.
 #pragma once
-#define ARDUINOJSON_USE_LONG_LONG 1  // marcas de tiempo de 64 bits (milisegundos desde 1970)
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
