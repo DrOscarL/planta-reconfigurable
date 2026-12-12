@@ -132,8 +132,9 @@
 
       <section class="panel solo-fisica" id="panel-sincronizacion">
         <h2>Sincronización y latencia</h2>
-        <p class="sutil">Registro de los eventos de la planta física con su hora de llegada, para reconstruir la trayectoria de cada pieza.</p>
-        <div class="fila-botones"><button id="btn-registro">Descargar registro de eventos</button><span class="sutil" id="reg-cuenta">0 eventos registrados</span></div>
+        <p class="sutil">Captura en este navegador los eventos de la planta física con su hora de origen (reloj del cubo) y su hora de llegada.</p>
+        <div class="fila-botones"><button id="btn-captura" class="primario">Iniciar captura</button></div>
+        <p class="sutil" id="reg-cuenta">Sin captura</p>
         <div class="fila-botones" style="margin-top:8px"><button id="btn-lat-propia">Medir mi latencia al broker</button></div>
         <p class="sutil" id="lat-propia"></p>
         <div id="lat-planta"><p class="sutil">La latencia de cada cubo aparece cuando el profesor la mide.</p></div>

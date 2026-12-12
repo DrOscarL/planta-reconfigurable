@@ -658,14 +658,16 @@ function enviarTags() {
   if (ultimasTags && marco?.contentWindow) marco.contentWindow.postMessage({ tipo: 'celda-tags', puntos: ultimasTags.puntos }, '*');
 }
 
-/* ---------- Sincronización: registro de eventos de la planta física y latencia ---------- */
-// Cada evento de un cubo se guarda con la hora en que llegó a esta página. Con ese registro se reconstruye la
-// trayectoria de cada pieza (pid) a través de las estaciones y se miden los tiempos entre eventos.
+/* ---------- Sincronización: captura de eventos de la planta física ---------- */
+// Entre «Iniciar captura» y «Detener y descargar», cada evento de un cubo se guarda con su hora de origen (ts,
+// del reloj NTP del cubo) y la hora en que llegó a este navegador. Con ambas el grupo calcula su latencia.
 const registroFisico = [];
 const ultimoSeq = new Map();
 let totalPerdidos = 0;
-const T0_REGISTRO = Date.now();
+let capturando = false;
+let T0_REGISTRO = Date.now();
 function registrarEventoFisico(id, ev) {
+  if (!capturando) return;
   const ahora = Date.now();
   // Firmware 2.3.0 o superior: ts es la hora del cubo (NTP) al ocurrir el evento y seq su número de secuencia.
   const ts = Number(ev?.ts) || null;
@@ -679,26 +681,49 @@ function registrarEventoFisico(id, ev) {
     totalPerdidos += perdidos;
   }
   registroFisico.push({ llegada: ahora, rel: (ahora - T0_REGISTRO) / 1000, id, estacion: ESTACIONES[id]?.nombre ?? '', t: ev?.t ?? '', pid: ev?.pid ?? '', etapa: ev?.etapa ?? '', edad: ev?.edad ?? '', sensor: ev?.t === 'sensor' ? ev.v : '', ts: ts ?? '', seq: seq ?? '', latencia: latencia ?? '' });
-  if (registroFisico.length > 20000) registroFisico.splice(0, registroFisico.length - 20000);
-  const n = document.querySelector('#reg-cuenta');
-  if (n) {
-    const lats = registroFisico.slice(-200).map((e) => e.latencia).filter((x) => x !== '');
-    const media = lats.length ? lats.reduce((a, b) => a + b, 0) / lats.length : null;
-    n.textContent = `${registroFisico.length} eventos registrados`
-      + (media !== null ? ` · latencia media de los últimos ${lats.length}: ${media.toFixed(0)} ms` : '')
-      + (seq !== null ? ` · mensajes perdidos: ${totalPerdidos}` : '');
-  }
+  if (registroFisico.length > 50000) registroFisico.splice(0, registroFisico.length - 50000);
+  mostrarCuenta();
 }
-document.querySelector('#btn-registro')?.addEventListener('click', () => {
+function mostrarCuenta() {
+  const n = document.querySelector('#reg-cuenta');
+  if (!n) return;
+  const lats = registroFisico.map((e) => e.latencia).filter((x) => x !== '');
+  const media = lats.length ? lats.reduce((a, b) => a + b, 0) / lats.length : null;
+  const duracion = registroFisico.length ? ((Date.now() - T0_REGISTRO) / 1000).toFixed(0) : 0;
+  n.textContent = (capturando ? `Capturando · ${duracion} s · ` : 'Captura detenida · ')
+    + `${registroFisico.length} eventos`
+    + (media !== null ? ` · latencia media ${media.toFixed(0)} ms` : '')
+    + (lats.length ? ` · perdidos ${totalPerdidos}` : '');
+}
+function descargarCaptura() {
   const filas = ['llegada_iso,t_rel_s,cubo,estacion,evento,pieza,etapa,edad_ms,sensor,ts_cubo_ms,seq,latencia_ms',
     ...registroFisico.map((e) => [new Date(e.llegada).toISOString(), e.rel.toFixed(3), e.id, `"${e.estacion}"`, e.t, e.pid, e.etapa, e.edad, e.sensor, e.ts, e.seq, e.latencia].join(','))];
   const blob = new Blob([filas.join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `registro_eventos_${grupo || 'grupo'}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+  a.download = `captura_${grupo || 'grupo'}_${new Date(T0_REGISTRO).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+document.querySelector('#btn-captura')?.addEventListener('click', () => {
+  const b = document.querySelector('#btn-captura');
+  if (!capturando) {
+    registroFisico.length = 0;
+    ultimoSeq.clear();
+    totalPerdidos = 0;
+    T0_REGISTRO = Date.now();
+    capturando = true;
+    b.textContent = 'Detener y descargar CSV';
+    b.classList.remove('primario');
+  } else {
+    capturando = false;
+    b.textContent = 'Iniciar captura';
+    b.classList.add('primario');
+    descargarCaptura();
+  }
+  mostrarCuenta();
 });
+setInterval(() => { if (capturando) mostrarCuenta(); }, 1000);
 
 function mostrarLatenciaPlanta(m) {
   const caja = document.querySelector('#lat-planta');

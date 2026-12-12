@@ -214,10 +214,12 @@ else estado('Este navegador no permite usar la cámara (se necesita https o loca
 window.camara = { cargarOpenCV, encender, apagar, cuadro, detectar, get ultimas() { return ultimas; } };
 
 /* ---------- Celda robotizada: etiquetas 9 (base), 10 (toma), 11 (depósito) y 12 (descarte) ---------- */
-// La etiqueta 9 fija el sistema de coordenadas: origen en su centro, x hacia su borde derecho e y hacia el borde
+// El factor de escala convierte la mesa en una maqueta de la celda (×1,5: 68 × 46 cm equivalen a 1,0 × 0,7 m). La etiqueta 9 fija el sistema de coordenadas: origen en su centro, x hacia su borde derecho e y hacia el borde
 // con el nombre. Con la cámara mirando desde arriba basta una transformación de semejanza: la escala sale del lado
 // medio de todas las etiquetas (miden lo mismo) y la orientación, de los bordes de la etiqueta 9.
-const LADO_ETIQUETA = 0.042; // lado del cuadrado negro impreso [m]
+// Lado del cuadrado negro impreso y factor de escala mesa → celda: se leen de la página del maestro.
+const ladoEtiqueta = () => Math.max(0.005, Number(document.querySelector('#cel-lado')?.value || 3.85) / 100);
+const escalaCelda = () => Math.max(0.1, Number(document.querySelector('#cel-escala')?.value || 1.5));
 const NOMBRES_ROBOT = { 10: 'toma', 11: 'deposito', 12: 'descarte' };
 let ultimaCelda = '';
 let ultimaCeldaMs = 0;
@@ -235,7 +237,7 @@ function publicarCeldaRobot(detecciones) {
   const e = base.esquinas; // orden: superior izquierda, superior derecha, inferior derecha, inferior izquierda
   const ex = unitario(suma(resta(e[1], e[0]), resta(e[2], e[3])));
   const ey = unitario(suma(resta(e[0], e[3]), resta(e[1], e[2])));
-  const escala = LADO_ETIQUETA / ([base, ...otras].reduce((s, d) => s + ladoMedio(d.esquinas), 0) / (otras.length + 1));
+  const escala = escalaCelda() * ladoEtiqueta() / ([base, ...otras].reduce((s, d) => s + ladoMedio(d.esquinas), 0) / (otras.length + 1));
   const c0 = centroDe(e);
   const puntos = {};
   for (const d of otras) {
