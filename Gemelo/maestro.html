@@ -17,6 +17,7 @@
       <span>Página del maestro · cámara, planta física y laboratorio</span>
     </div>
 
+    <div class="grupo"><button id="btn-simulador" title="Simula los cubos desde este navegador y permite provocar fallas">Simulador</button></div>
     <div class="grupo"><button id="btn-celda-robot" title="Abre la celda robotizada en otra pestaña, con las posiciones de las etiquetas de la mesa">Celda robotizada</button></div>
     <div class="grupo" role="group" aria-label="Modo de operación">
       <button class="modo activo" data-modo="sombra">Sombra digital</button>
@@ -100,6 +101,43 @@
     </section>
 
     <aside class="columna-panel">
+      <section class="panel" id="panel-simulador" hidden>
+        <h2>Simulador de la planta</h2>
+        <p class="sutil">Ejecuta los cubos en este navegador con los mismos tópicos que los cubos reales. Use el usuario de los cubos. Desmarque «Publicar disposición» en la cámara si la disposición la publica el simulador. Mantenga esta pestaña visible: en segundo plano el navegador frena la simulación.</p>
+        <div class="fila-botones">
+          <input id="sim-usuario" class="corto" placeholder="usuario de los cubos" value="cubos" autocomplete="off" aria-label="Usuario del simulador">
+          <input id="sim-clave" class="corto" type="password" placeholder="clave" autocomplete="off" aria-label="Clave del simulador">
+          <label class="velocidad">Planta
+            <select id="sim-planta">
+              <option value="linea">Línea del laboratorio (0, 1, 4, 7)</option>
+              <option value="completa">Planta completa (8 estaciones)</option>
+            </select>
+          </label>
+          <label class="velocidad"><input type="checkbox" id="sim-disposicion" checked> Publicar la disposición</label>
+          <button id="sim-iniciar" class="primario">Iniciar simulador</button>
+        </div>
+        <div id="sim-fallas" class="fila-botones" hidden>
+          <label class="velocidad">Cubo
+            <select id="sim-cubo">
+              <option value="0">0 Alimentación</option><option value="1">1 Transporte</option><option value="2">2 Buffer</option>
+              <option value="3">3 Mecanizado A</option><option value="4" selected>4 Mecanizado B</option><option value="5">5 Calidad</option>
+              <option value="6">6 Empaque</option><option value="7">7 Salida</option>
+            </select>
+          </label>
+          <label class="velocidad">Falla
+            <select id="sim-falla">
+              <option value="lenta">Estación lenta (×3)</option>
+              <option value="silencio">Silencio (conectado, sin publicar)</option>
+              <option value="desconexion">Desconexión (última voluntad)</option>
+              <option value="perdidos">Eventos perdidos (salto de secuencia)</option>
+            </select>
+          </label>
+          <button id="sim-aplicar">Provocar falla</button>
+          <button id="sim-restablecer">Restablecer todo</button>
+        </div>
+        <div id="sim-tabla"></div>
+        <ul id="sim-bitacora" class="eventos"></ul>
+      </section>
       <section class="panel" id="panel-lab">
         <h2>Laboratorio <span class="sutil" id="lab-nota"></span></h2>
         <div class="fila-botones lab-botones">
@@ -164,6 +202,7 @@
   <script type="module" src="src/laboratorio.js"></script>
   <script type="module" src="src/camara.js"></script>
   <script type="module" src="src/latencia.js"></script>
+  <script type="module" src="src/simulador.js"></script>
   <script>
     document.getElementById('btn-celda-robot').addEventListener('click', () => {
       const q = new URLSearchParams(location.search);
