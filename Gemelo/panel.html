@@ -37,12 +37,15 @@
 </form>
 
 <main id="panel" hidden>
+  <div class="c"><div class="s">Estado de la planta</div><div class="v" id="pl" style="font-size:18px">–</div></div>
+  <div class="c"><div class="s">OEE</div><div class="v" id="oee">–</div></div>
+  <div class="c"><div class="s">Disponibilidad · rendimiento · calidad</div><div class="v" id="drc" style="font-size:18px">–</div></div>
+  <div class="c"><div class="s" id="ip-n">Indicador propio</div><div class="v" id="ip">–</div></div>
   <div class="c"><div class="s">Estación</div><div class="v" id="est">–</div></div>
   <div class="c"><div class="s">Robot</div><div class="v" id="rob">–</div></div>
   <div class="c"><div class="s">Comunicación</div><div class="v" id="com">–</div></div>
   <div class="c"><div class="s">Piezas por minuto</div><div class="v" id="ppm">–</div></div>
   <div class="c"><div class="s">Antigüedad del dato</div><div class="v" id="edad">–</div></div>
-  <div class="c"><div class="s">Cola de entrada</div><div class="v" id="cola">–</div></div>
   <div class="c ancho"><div class="s">Últimos eventos</div><table id="eventos"></table></div>
 </main>
 
@@ -80,7 +83,14 @@
       $('com').textContent = c.comunicacion_ok ? 'correcta' : 'perdida';
       $('com').className = 'v ' + (c.comunicacion_ok ? 'verde' : 'rojo');
       $('ppm').textContent = p.piezas_por_minuto ?? '–';
-      $('cola').textContent = p.cola ?? '–';
+      const pr = d.produccion || {}, ip = d.propio || {}, pc = (x) => (x ?? '–') + (x === null || x === undefined ? '' : ' %');
+      $('pl').textContent = pr.estado ?? 'sin datos';
+      $('pl').style.color = {PRODUCIENDO: '#8fd19e', 'BAJO OBJETIVO': '#ffd54f', SATURADA: '#ffd54f', SEGURO: '#ff8a80'}[pr.estado] || '';
+      $('oee').textContent = pc(pr.oee);
+      $('drc').textContent = pc(pr.disponibilidad) + ' · ' + pc(pr.rendimiento) + ' · ' + pc(pr.calidad);
+      $('ip-n').textContent = ip.nombre || 'Indicador propio';
+      $('ip').textContent = ip.valor ?? '–'; $('ip').style.color = ip.alarma ? '#ff8a80' : '';
+      $('ppm').textContent = pr.ppm ?? p.piezas_por_minuto ?? '–';
       $('edad').textContent = edad.toFixed(1) + ' s';
       $('edad').className = 'v ' + (edad > 10 ? 'rojo' : edad > 4 ? 'amarillo' : 'verde');
       $('eventos').innerHTML = (d.eventos || []).map((e) =>
