@@ -325,6 +325,22 @@ let cubos = [];
 let reloj = null;
 let anterior = 0;
 const bitacora = [];
+const registroFallas = []; // filas del archivo fallas.csv
+
+function anotarFalla(cubo, accion) {
+  const t = new Date();
+  registroFallas.push([t.toISOString(), t.toLocaleTimeString(), cubo ?? '', cubo != null ? NOMBRES[cubo] : 'todas', accion]);
+}
+
+function descargarFallas() {
+  const filas = [['hora_iso', 'hora_local', 'cubo', 'estacion', 'accion'], ...registroFallas];
+  const texto = filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([texto], { type: 'text/csv' }));
+  a.download = 'fallas.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 function registrar(texto) {
   bitacora.unshift(`${new Date().toLocaleTimeString()} · ${texto}`);
@@ -378,17 +394,20 @@ $('#btn-simulador').addEventListener('click', () => {
   panel.hidden = !panel.hidden;
   if (!panel.hidden) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+$('#sim-descargar').addEventListener('click', descargarFallas);
 $('#sim-iniciar').addEventListener('click', () => (reloj ? detener() : iniciar()));
 $('#sim-aplicar').addEventListener('click', () => {
   const c = cubos.find((x) => x.id === Number($('#sim-cubo').value));
   const tipo = $('#sim-falla').value;
   if (!c) return;
   c.aplicarFalla(tipo);
+  anotarFalla(c.id, FALLAS[tipo]);
   registrar(`${FALLAS[tipo]} en el cubo ${c.id} ${NOMBRES[c.id]}`);
   pintar();
 });
 $('#sim-restablecer').addEventListener('click', () => {
   for (const c of cubos) c.restablecer();
+  anotarFalla(null, 'Restablecer todo');
   registrar('todas las fallas restablecidas');
   pintar();
 });
