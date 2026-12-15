@@ -113,6 +113,7 @@ const ver = crearEnlace({
     let d = null;
     try { d = JSON.parse(texto); } catch { return; }
     if (t === 'celda/tags' && d?.puntos) { ultimasTags = d; enviarTags(); return; }
+    if (t === `grupos/${grupo}/orden` && d?.accion) { aplicarOrden(d); return; }
     if (t === 'laboratorio/latencia' && d?.cubos) { mostrarLatenciaPlanta(d); return; }
     if (t.startsWith('grupos/') && t.endsWith('/ping') && d?.n !== undefined && pingPendiente?.n === d.n) { pingPendiente.resolver(performance.now() - pingPendiente.t0); return; }
     if (t === 'laboratorio/cola' && d?.experimentos) {
@@ -136,7 +137,7 @@ function conectar() {
   if (!BROKER) { evento('Falta la dirección del broker: abre la página desde el link que entregó el profesor'); return; }
   guardar('grupo:grupo', grupo);
   const clave = $('#clave').value;
-  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#', 'celda/#', 'grupos/+/ping'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
+  ver.conectar(BROKER, { prefijo: PREFIJO, usuario: USUARIO_VER, clave, extra: ['laboratorio/#', 'celda/#', 'grupos/+/ping', 'grupos/+/orden'], etiqueta: `ver-${grupo || 'sin-grupo'}` });
   pub?.end(true);
   pub = null;
   if (!grupo) {
@@ -368,10 +369,7 @@ $('#btn-descargar-virtual').addEventListener('click', () => {
 
 /* ---------- Controles de la planta virtual ---------- */
 
-$('#btn-correr').addEventListener('click', () => {
-  virtual.corriendo = !virtual.corriendo;
-  $('#btn-correr').textContent = virtual.corriendo ? 'Pausar' : 'Iniciar';
-});
+$('#btn-correr').addEventListener('click', () => fijarCorriendo(!virtual.corriendo));
 $('#btn-reiniciar').addEventListener('click', () => {
   sim.reiniciar();
   virtual.serie = [];
@@ -629,6 +627,58 @@ function cuadro(ahora) {
   escena.render();
   requestAnimationFrame(cuadro);
 }
+
+
+/* ---------- Enlace de la planta virtual con el controlador del grupo ---------- */
+// Publica en grupos/<grupo>/virtual/estado cada segundo (sirve de latido) y en grupos/<grupo>/virtual/evento
+// cada cambio de ocupación de una estación. Recibe órdenes en grupos/<grupo>/orden: {accion: "detener" | "marcha"}.
+const enlaceVirtual = { activo: false, ocupacion: new Map(), seq: 0 };
+function fijarCorriendo(v) {
+  virtual.corriendo = v;
+  $('#btn-correr').textContent = v ? 'Pausar' : 'Iniciar';
+}
+function aplicarOrden(d) {
+  if (!enlaceVirtual.activo) return;
+  if (d.accion === 'detener' && virtual.corriendo) { fijarCorriendo(false); evento(`Mi controlador detuvo la planta virtual${d.motivo ? ': ' + d.motivo : ''}`); }
+  if (d.accion === 'marcha' && !virtual.corriendo) { fijarCorriendo(true); evento('Mi controlador reanudó la planta virtual'); }
+}
+$('#chk-enlace').addEventListener('change', (e) => {
+  enlaceVirtual.activo = e.target.checked;
+  if (enlaceVirtual.activo) {
+    $('#velocidad').value = '1';
+    evento(puedePublicar() ? `Planta virtual enlazada: publica en grupos/${grupo}/virtual` : 'Enlace activado, pero falta conectar con la clave del curso');
+  } else evento('Enlace de la planta virtual desactivado');
+  $('#velocidad').disabled = enlaceVirtual.activo;
+  enlaceVirtual.ocupacion.clear();
+});
+function publicarEstadoVirtual() {
+  if (!enlaceVirtual.activo || !puedePublicar() || !virtual.grafo) return;
+  const estaciones = {};
+  for (const id of virtual.grafo.activos) {
+    estaciones[id] = { e: virtual.corriendo ? sim.estadoDe(id) : 'STOP', ocup: sim.ocupacion(id), cap: sim.capacidadDe(id) };
+  }
+  const k = sim.indicadores();
+  pub.publish(`${PREFIJO}/grupos/${grupo}/virtual/estado`, JSON.stringify({
+    t: Date.now(), corriendo: virtual.corriendo, estaciones,
+    kpi: { salidas: k.salidas, rechazos: k.rechazos, wip: k.wip, th_por_min: +(k.th * 60).toFixed(2) },
+  }), { qos: 0 });
+}
+function revisarOcupacionVirtual() {
+  if (!enlaceVirtual.activo || !puedePublicar() || !virtual.grafo) return;
+  for (const id of virtual.grafo.activos) {
+    const ocup = sim.ocupacion(id);
+    const previa = enlaceVirtual.ocupacion.get(id);
+    enlaceVirtual.ocupacion.set(id, ocup);
+    if (previa === undefined || previa === ocup) continue;
+    const base = { id, ocup, ts: Date.now() };
+    if (ocup > previa) pub.publish(`${PREFIJO}/grupos/${grupo}/virtual/evento`, JSON.stringify({ t: 'entra', ...base, seq: ++enlaceVirtual.seq }), { qos: 0 });
+    if ((previa === 0) !== (ocup === 0)) {
+      pub.publish(`${PREFIJO}/grupos/${grupo}/virtual/evento`, JSON.stringify({ t: 'sensor', v: ocup > 0 ? 1 : 0, ...base, seq: ++enlaceVirtual.seq }), { qos: 0 });
+    }
+  }
+}
+setInterval(publicarEstadoVirtual, 1000);
+setInterval(revisarOcupacionVirtual, 100);
 
 /* ---------- Inicio ---------- */
 
