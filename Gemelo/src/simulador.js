@@ -330,6 +330,12 @@ const registroFallas = []; // filas del archivo fallas.csv
 function anotarFalla(cubo, accion) {
   const t = new Date();
   registroFallas.push([t.toISOString(), t.toLocaleTimeString(), cubo ?? '', cubo != null ? NOMBRES[cubo] : 'todas', accion]);
+  // Publica la falla para que el Node-RED de cada grupo la registre en su propio fallas_<grupo>.csv
+  const emisor = cubos.find((c) => c.cliente?.connected);
+  if (emisor) {
+    emisor.cliente.publish(`${emisor.conf.P}/laboratorio/fallas`, JSON.stringify({
+      t: t.toISOString(), cubo: cubo ?? null, estacion: cubo != null ? NOMBRES[cubo] : 'todas', accion }), { qos: 1, retain: false });
+  }
 }
 
 function descargarFallas() {
