@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel remoto · Sistema ciberfísico</title>
+<style>
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, Arial, sans-serif; margin: 0; background: #0f1b26; color: #e8eef3; }
+  header { padding: 14px 16px; background: #1b2a3a; }
+  h1 { font-size: 17px; margin: 0; }
+  .s { color: #9fb3c4; font-size: 13px; }
+  main { padding: 14px 16px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .c { background: #1b2a3a; border-radius: 10px; padding: 12px 14px; }
+  .v { font-size: 20px; overflow-wrap: anywhere; font-weight: 700; margin-top: 4px; }
+  .rojo { color: #ff8a80; } .verde { color: #8fd19e; } .amarillo { color: #ffd54f; }
+  .ancho { grid-column: 1 / -1; }
+  form { padding: 16px; display: grid; gap: 10px; max-width: 520px; }
+  input { padding: 10px; border-radius: 6px; border: 1px solid #4a6072; background: #22344a; color: #e8eef3; }
+  button { padding: 10px; border-radius: 6px; border: 0; background: #1f6f8b; color: #fff; font-weight: 600; }
+  td { padding: 2px 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Panel remoto · <span id="grupo">sistema ciberfísico</span></h1>
+  <div class="s" id="estado-conexion">Lee el estado publicado en Firebase por el Node-RED del grupo</div>
+</header>
+
+<form id="formulario" hidden>
+  <label class="s">Dirección de la Realtime Database (sin «/» al final)
+    <input id="in-db" placeholder="https://su-proyecto-default-rtdb.firebaseio.com" required></label>
+  <label class="s">Grupo
+    <input id="in-g" placeholder="G1" required></label>
+  <button type="submit">Abrir panel</button>
+  <div class="s">Guarde la dirección resultante en su celular para volver a abrirla.</div>
+</form>
+
+<main id="panel" hidden>
+  <div class="c"><div class="s">Estación</div><div class="v" id="est">–</div></div>
+  <div class="c"><div class="s">Robot</div><div class="v" id="rob">–</div></div>
+  <div class="c"><div class="s">Comunicación</div><div class="v" id="com">–</div></div>
+  <div class="c"><div class="s">Piezas por minuto</div><div class="v" id="ppm">–</div></div>
+  <div class="c"><div class="s">Antigüedad del dato</div><div class="v" id="edad">–</div></div>
+  <div class="c"><div class="s">Cola de entrada</div><div class="v" id="cola">–</div></div>
+  <div class="c ancho"><div class="s">Últimos eventos</div><table id="eventos"></table></div>
+</main>
+
+<script>
+  // Panel de solo lectura: consulta cada 2 s la ruta /grupos/<grupo>/estado.json de la Realtime Database.
+  const q = new URLSearchParams(location.search);
+  const db = (q.get('db') || '').replace(/\/+$/, '');
+  const g = q.get('g') || '';
+  const $ = (id) => document.getElementById(id);
+
+  if (!db || !g) {
+    $('formulario').hidden = false;
+    $('formulario').addEventListener('submit', (e) => {
+      e.preventDefault();
+      location.search = `?db=${encodeURIComponent($('in-db').value.trim())}&g=${encodeURIComponent($('in-g').value.trim())}`;
+    });
+  } else {
+    $('panel').hidden = false;
+    $('grupo').textContent = g;
+    setInterval(actualizar, 2000);
+    actualizar();
+  }
+
+  async function actualizar() {
+    try {
+      const r = await fetch(`${db}/grupos/${encodeURIComponent(g)}/estado.json`, { cache: 'no-store' });
+      const d = await r.json();
+      if (!d) { $('estado-conexion').textContent = 'Firebase responde, pero aún no hay datos de este grupo'; return; }
+      const c = d.controlador || {}, p = d.proceso || {};
+      // Antigüedad = hora de este celular menos la hora en que el borde generó el dato (incluye el desfase de relojes)
+      const edad = (Date.now() - (d.t_ms || Date.parse(d.t))) / 1000;
+      $('est').textContent = c.estacion ?? 'sin datos';
+      $('est').className = 'v ' + (c.alarma ? 'rojo' : '');
+      $('rob').textContent = c.robot ?? 'sin datos';
+      $('com').textContent = c.comunicacion_ok ? 'correcta' : 'perdida';
+      $('com').className = 'v ' + (c.comunicacion_ok ? 'verde' : 'rojo');
+      $('ppm').textContent = p.piezas_por_minuto ?? '–';
+      $('cola').textContent = p.cola ?? '–';
+      $('edad').textContent = edad.toFixed(1) + ' s';
+      $('edad').className = 'v ' + (edad > 10 ? 'rojo' : edad > 4 ? 'amarillo' : 'verde');
+      $('eventos').innerHTML = (d.eventos || []).map((e) =>
+        `<tr><td>${new Date(e.t).toLocaleTimeString()}</td><td>${e.accion}</td></tr>`).join('') || '<tr><td>Sin eventos</td></tr>';
+      $('estado-conexion').textContent = 'Actualizado ' + new Date().toLocaleTimeString();
+    } catch (e) {
+      $('estado-conexion').textContent = 'No se pudo leer Firebase. Revise la dirección y las reglas de lectura.';
+    }
+  }
+</script>
+</body>
+</html>
